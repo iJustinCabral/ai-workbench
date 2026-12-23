@@ -1,0 +1,26 @@
+{
+  "host": "0.0.0.0",
+  "port": 8765,
+  "camera_device": "auto",
+  "camera_rotation": 0,
+  "camera_size": "1920x1080",
+  "camera_warmup": 25,
+  "mic_device": "auto",
+  "devices": [],
+  "pedals": {
+    "left": "KEY_A",
+    "center": "KEY_B",
+    "right": "KEY_C"
+  },
+  "whisper_model": "base.en-q5_1",
+  "whisper_threads": 4,
+  "piper_voice": "en_US-lessac-medium",
+  "tts_enabled": true,
+  "sound_cues": true,
+  "min_voice_seconds": 0.25,
+  "agent_backend": "agy",
+  "agent_bin": "",
+  "agent_model": "",
+  "agent_effort": "medium",
+  "agent_mode": "auto"
+}

@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Workbench A/V helper for the Raspberry Pi 5 AI Workbench.
+
+Auto-discovers USB V4L2 webcams and USB ALSA microphones (with config overrides
+from ~/.config/workbench-ai/config.json) for crisp snapshots, audio capture,
+and synchronized video+audio clips.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+CONFIG_PATH = Path.home() / ".config" / "workbench-ai" / "config.json"
+
+
+def load_user_cfg() -> dict:
+    if CONFIG_PATH.exists():
+        try:
+            return json.loads(CONFIG_PATH.read_text())
+        except Exception:
+            pass
+    return {}
+
+
+def find_camera(override: str | None = None) -> str:
+    cfg = load_user_cfg()
+    for val in (override, os.environ.get("WORKBENCH_CAM"), cfg.get("camera_device")):
+        if val and val != "auto" and os.path.exists(val):
+            return val
+    candidates = sorted(glob.glob("/dev/v4l/by-id/*-video-index0"))
+    if candidates:
+        return candidates[0]
+    if os.path.exists("/dev/video0"):
+        return "/dev/video0"
+    raise RuntimeError("No V4L2 camera device found under /dev/v4l/by-id or /dev/video0")
+
+
+def find_mic_card(override: str | None = None) -> str:
+    cfg = load_user_cfg()
+    for val in (override, os.environ.get("WORKBENCH_MIC"), cfg.get("mic_device")):
+        if val and val != "auto":
+            return val
+    proc = subprocess.run(["arecord", "-l"], capture_output=True, text=True)
+    if proc.returncode == 0:
+        matches = re.findall(r"^card\s+\d+:\s+(\S+)\s+\[([^\]]+)\]", proc.stdout, flags=re.MULTILINE)
+        # Prefer dedicated USB audio mics over webcam built-in mics
+        for card, desc in matches:
+            if "webcam" not in desc.lower() and "c920" not in card.lower():
+                return card
+        if matches:
+            return matches[0][0]
+    return "default"
+
+
+def alsa_device(card: str) -> str:
+    if card.startswith(("plughw:", "hw:", "default", "pulse", "pipewire")):
+        return card
+    return f"plughw:CARD={card},DEV=0"
+
+
+def alsa_card_name(dev: str) -> str:
+    m = re.search(r"CARD=([^,]+)", dev)
+    return m.group(1) if m else dev
+
+
+def rotation_filter(degrees: int) -> str | None:
+    if degrees == 0:
+        return None
+    if degrees == 180:
+        return "hflip,vflip"
+    if degrees == 90:
+        return "transpose=1"
+    if degrees == 270:
+        return "transpose=2"
+    raise ValueError(f"Unsupported rotation: {degrees} (use 0, 90, 180, or 270)")
+
+
+def default_output(prefix: str, ext: str) -> Path:
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return Path(tempfile.gettempdir()) / f"workbench_{prefix}_{ts}.{ext}"
+
+
+def measure_audio_levels(wav_path: Path) -> dict[str, str]:
+    proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(wav_path), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True,
+        text=True,
+    )
+    levels: dict[str, str] = {}
+    for line in proc.stderr.splitlines():
+        if "mean_volume:" in line:
+            levels["mean"] = line.split("mean_volume:", 1)[1].strip()
+        elif "max_volume:" in line:
+            levels["max"] = line.split("max_volume:", 1)[1].strip()
+    return levels
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    cfg = load_user_cfg()
+    print("=== Workbench A/V Status ===")
+    try:
+        cam = find_camera(args.device)
+        real_cam = os.path.realpath(cam)
+        rot = cfg.get("camera_rotation", 0)
+        print(f"Camera : {cam} -> {real_cam} (default rotation: {rot}deg)")
+        info = subprocess.run(["v4l2-ctl", "-d", cam, "--info"], capture_output=True, text=True)
+        seen: set[str] = set()
+        for line in info.stdout.splitlines():
+            stripped = line.strip()
+            if any(stripped.startswith(k) for k in ("Card type", "Bus info", "Driver name")):
+                if stripped not in seen:
+                    seen.add(stripped)
+                    print(f"         {stripped}")
+    except Exception as exc:
+        print(f"Camera : ERROR ({exc})")
+
+    card = find_mic_card(args.mic)
+    dev = alsa_device(card)
+    print(f"USB Mic: ALSA {dev}")
+    arec = subprocess.run(["arecord", "-l"], capture_output=True, text=True)
+    for line in arec.stdout.splitlines():
+        if line.startswith("card "):
+            print(f"         {line.strip()}")
+
+    amix = subprocess.run(["amixer", "-c", alsa_card_name(card), "sget", "Mic"], capture_output=True, text=True)
+    if amix.returncode == 0:
+        for line in amix.stdout.splitlines():
+            if "Capture" in line and "[" in line:
+                print(f"         Gain: {line.strip()}")
+    return 0
+
+
+def cmd_snap(args: argparse.Namespace) -> int:
+    cfg = load_user_cfg()
+    cam = find_camera(args.device)
+    out = Path(args.output) if args.output else default_output("snap", "jpg")
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    rotate = args.rotate if args.rotate is not None else int(cfg.get("camera_rotation", 0))
+    size = args.size or str(cfg.get("camera_size", "1920x1080"))
+    warmup = args.warmup if args.warmup is not None else int(cfg.get("camera_warmup", 25))
+
+    filters = []
+    if warmup > 0:
+        filters.append(f"select=gte(n\\,{warmup})")
+    rot = rotation_filter(rotate)
+    if rot:
+        filters.append(rot)
+
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "v4l2",
+        "-input_format", "mjpeg",
+        "-video_size", size,
+        "-i", cam,
+    ]
+    if filters:
+        cmd += ["-vf", ",".join(filters)]
+    cmd += ["-frames:v", "1", "-q:v", str(args.quality), "-update", "1", str(out)]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+        print(f"Snapshot failed:\n{proc.stderr}", file=sys.stderr)
+        return 1
+
+    size_kb = out.stat().st_size / 1024
+    print(f"Saved snapshot: {out} ({size}, rot={rotate}deg, {size_kb:.1f} KiB)")
+    return 0
+
+
+def cmd_listen(args: argparse.Namespace) -> int:
+    card = find_mic_card(args.mic)
+    dev = alsa_device(card)
+    out = Path(args.output) if args.output else default_output("mic", "wav")
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        "arecord", "-q",
+        "-D", dev,
+        "-f", "S16_LE",
+        "-r", str(args.rate),
+        "-c", str(args.channels),
+        "-d", str(args.seconds),
+        str(out),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0 or not out.exists() or out.stat().st_size <= 44:
+        print(f"Audio recording failed:\n{proc.stderr}", file=sys.stderr)
+        return 1
+
+    levels = measure_audio_levels(out)
+    size_kb = out.stat().st_size / 1024
+    mean_v = levels.get("mean", "n/a")
+    max_v = levels.get("max", "n/a")
+    print(
+        f"Saved audio: {out} ({args.seconds}s, {args.rate}Hz, {size_kb:.1f} KiB, "
+        f"mean={mean_v}, peak={max_v})"
+    )
+    if max_v.startswith("0.0"):
+        print("Warning: audio clipped at 0.0 dB; consider lowering gain with `workbench-av mic-gain 80%`.")
+    return 0
+
+
+def cmd_clip(args: argparse.Namespace) -> int:
+    cfg = load_user_cfg()
+    cam = find_camera(args.device)
+    card = find_mic_card(args.mic)
+    dev = alsa_device(card)
+    out = Path(args.output) if args.output else default_output("clip", "mp4")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rotate = args.rotate if args.rotate is not None else int(cfg.get("camera_rotation", 0))
+
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "v4l2",
+        "-input_format", "mjpeg",
+        "-framerate", str(args.fps),
+        "-video_size", args.size,
+        "-thread_queue_size", "512",
+        "-i", cam,
+        "-f", "alsa",
+        "-ac", "1",
+        "-ar", "48000",
+        "-thread_queue_size", "512",
+        "-i", dev,
+        "-t", str(args.seconds),
+    ]
+    rot = rotation_filter(rotate)
+    if rot:
+        cmd += ["-vf", rot]
+    cmd += [
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart",
+        str(out),
+    ]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+        print(f"Clip recording failed:\n{proc.stderr}", file=sys.stderr)
+        return 1
+
+    size_kb = out.stat().st_size / 1024
+    print(f"Saved A/V clip: {out} ({args.seconds}s, {args.size}@{args.fps}fps, rot={rotate}deg, {size_kb:.1f} KiB)")
+    return 0
+
+
+def cmd_mic_gain(args: argparse.Namespace) -> int:
+    card = alsa_card_name(find_mic_card(args.mic))
+    if args.level is None:
+        proc = subprocess.run(["amixer", "-c", card, "sget", "Mic"], capture_output=True, text=True)
+        print(proc.stdout.strip())
+        return proc.returncode
+
+    val = args.level.lower()
+    if val in ("mute", "off"):
+        cmd = ["amixer", "-c", card, "sset", "Mic", "nocap"]
+    elif val in ("unmute", "on"):
+        cmd = ["amixer", "-c", card, "sset", "Mic", "cap"]
+    else:
+        cmd = ["amixer", "-c", card, "sset", "Mic", "cap", args.level]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        print(proc.stderr.strip(), file=sys.stderr)
+        return proc.returncode
+    for line in proc.stdout.splitlines():
+        if "Capture" in line and "[" in line:
+            print(f"Mic capture updated: {line.strip()}")
+    return 0
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    outdir = Path(args.outdir) if args.outdir else Path(tempfile.gettempdir()) / "workbench_av_test"
+    outdir.mkdir(parents=True, exist_ok=True)
+    cmd_status(args)
+    print("\n--- Testing Camera Snapshot ---")
+    rc1 = cmd_snap(
+        argparse.Namespace(
+            device=args.device,
+            output=str(outdir / "test_workbench.jpg"),
+            size=None,
+            rotate=None,
+            warmup=None,
+            quality=2,
+        )
+    )
+    print("\n--- Testing USB Mic Recording (3s) ---")
+    rc2 = cmd_listen(
+        argparse.Namespace(
+            mic=args.mic,
+            output=str(outdir / "test_mic.wav"),
+            seconds=3,
+            rate=48000,
+            channels=1,
+        )
+    )
+    print("\n--- Testing Synced A/V Clip (3s) ---")
+    rc3 = cmd_clip(
+        argparse.Namespace(
+            device=args.device,
+            mic=args.mic,
+            output=str(outdir / "test_clip.mp4"),
+            seconds=3,
+            size="1280x720",
+            fps=30,
+            rotate=None,
+        )
+    )
+    ok = (rc1 == 0 and rc2 == 0 and rc3 == 0)
+    print(f"\nSelf-test result: {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="workbench-av", description="AI Workbench camera & USB mic CLI")
+    p.add_argument("--device", help="Override V4L2 camera device path")
+    p.add_argument("--mic", help="Override ALSA mic card name or device")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("status", help="Show detected camera and USB mic status")
+
+    p_snap = sub.add_parser("snap", help="Capture an overhead workbench photo")
+    p_snap.add_argument("output", nargs="?", help="Output JPEG path")
+    p_snap.add_argument("--size", help="Capture resolution (default from config or 1920x1080)")
+    p_snap.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], help="Rotation degrees")
+    p_snap.add_argument("--warmup", type=int, help="Warmup frames for auto-exposure/focus")
+    p_snap.add_argument("--quality", type=int, default=2, help="JPEG quality 2-31, lower is sharper (default: 2)")
+
+    p_listen = sub.add_parser("listen", help="Record audio from the USB mic")
+    p_listen.add_argument("output", nargs="?", help="Output WAV path")
+    p_listen.add_argument("-s", "--seconds", type=int, default=5, help="Recording duration in seconds (default: 5)")
+    p_listen.add_argument("-r", "--rate", type=int, default=48000, help="Sample rate Hz (default: 48000)")
+    p_listen.add_argument("-c", "--channels", type=int, default=1, help="Channel count (default: 1)")
+
+    p_clip = sub.add_parser("clip", help="Record synchronized workbench video + USB mic audio")
+    p_clip.add_argument("output", nargs="?", help="Output MP4 path")
+    p_clip.add_argument("-s", "--seconds", type=int, default=5, help="Recording duration in seconds (default: 5)")
+    p_clip.add_argument("--size", default="1280x720", help="Video resolution (default: 1280x720)")
+    p_clip.add_argument("--fps", type=int, default=30, help="Frame rate (default: 30)")
+    p_clip.add_argument("--rotate", type=int, choices=[0, 90, 180, 270], help="Rotation degrees")
+
+    p_gain = sub.add_parser("mic-gain", help="View or set USB mic capture gain (e.g. 85%%, 24dB, mute, unmute)")
+    p_gain.add_argument("level", nargs="?", help="New gain level or mute/unmute")
+
+    p_test = sub.add_parser("test", help="Run full camera + mic + A/V clip self-test")
+    p_test.add_argument("outdir", nargs="?", help="Directory for test outputs")
+    return p
+
+
+def main() -> int:
+    for binary in ("ffmpeg", "arecord", "v4l2-ctl"):
+        if not shutil.which(binary):
+            print(f"Missing required system binary: {binary}", file=sys.stderr)
+            return 1
+    args = build_parser().parse_args()
+    return {
+        "status": cmd_status,
+        "snap": cmd_snap,
+        "listen": cmd_listen,
+        "clip": cmd_clip,
+        "mic-gain": cmd_mic_gain,
+        "test": cmd_test,
+    }[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

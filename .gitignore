@@ -1,0 +1,21 @@
+# Local runtime state & private workbench data (never commit)
+state/
+models/
+.venv/
+captures/
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.DS_Store
+
+# Media & local config overrides
+*.jpg
+*.jpeg
+*.png
+*.wav
+*.mp3
+*.mp4
+config.json
+.env

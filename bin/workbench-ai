@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+REPO_DIR="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+PYTHON="$REPO_DIR/.venv/bin/python3"
+SERVER="$REPO_DIR/server.py"
+SERVICE="workbench-ai.service"
+PORT="${WORKBENCH_AI_PORT:-8765}"
+URL="http://127.0.0.1:${PORT}"
+
+pick_browser() {
+  for b in chromium chromium-browser google-chrome firefox-esr firefox; do
+    if command -v "$b" >/dev/null 2>&1; then
+      echo "$b"
+      return 0
+    fi
+  done
+  return 1
+}
+
+cmd="${1:-open}"
+shift || true
+
+case "$cmd" in
+  serve)
+    exec "$PYTHON" "$SERVER" serve "$@"
+    ;;
+  calibrate)
+    systemctl --user stop "$SERVICE" 2>/dev/null || true
+    "$PYTHON" "$SERVER" calibrate
+    systemctl --user start "$SERVICE" 2>/dev/null || true
+    ;;
+  start)
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$SERVICE"
+    ;;
+  stop)
+    systemctl --user stop "$SERVICE"
+    ;;
+  restart)
+    systemctl --user daemon-reload
+    systemctl --user restart "$SERVICE"
+    ;;
+  status)
+    systemctl --user --no-pager status "$SERVICE" || true
+    ;;
+  logs)
+    journalctl --user -u "$SERVICE" -f -n 50
+    ;;
+  open)
+    if ! curl -sf "$URL/api/state" >/dev/null 2>&1; then
+      systemctl --user daemon-reload 2>/dev/null || true
+      systemctl --user enable --now "$SERVICE" 2>/dev/null || true
+      for _ in $(seq 1 20); do
+        curl -sf "$URL/api/state" >/dev/null 2>&1 && break
+        sleep 0.25
+      done
+    fi
+    BROWSER="$(pick_browser)"
+    UID_NUM="$(id -u)"
+    RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NUM}"
+    WD="${WAYLAND_DISPLAY:-wayland-0}"
+    DISP="${DISPLAY:-:0}"
+    DBUS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$RUNTIME_DIR/bus}"
+    if [[ "$BROWSER" == chromium* || "$BROWSER" == google-chrome ]]; then
+      systemd-run --user --collect --no-block \
+        --setenv="XDG_RUNTIME_DIR=$RUNTIME_DIR" \
+        --setenv="WAYLAND_DISPLAY=$WD" \
+        --setenv="DISPLAY=$DISP" \
+        --setenv="DBUS_SESSION_BUS_ADDRESS=$DBUS" \
+        "$BROWSER" --ozone-platform-hint=auto --app="$URL" --start-maximized >/dev/null 2>&1
+    else
+      systemd-run --user --collect --no-block \
+        --setenv="XDG_RUNTIME_DIR=$RUNTIME_DIR" \
+        --setenv="WAYLAND_DISPLAY=$WD" \
+        --setenv="DISPLAY=$DISP" \
+        --setenv="DBUS_SESSION_BUS_ADDRESS=$DBUS" \
+        "$BROWSER" "$URL" >/dev/null 2>&1
+    fi
+    echo "Opened AI Workbench at $URL"
+    ;;
+  autostart)
+    for _ in $(seq 1 40); do
+      curl -sf "$URL/api/state" >/dev/null 2>&1 && break
+      sleep 0.5
+    done
+    BROWSER="$(pick_browser)"
+    if [[ "$BROWSER" == chromium* || "$BROWSER" == google-chrome ]]; then
+      exec "$BROWSER" --ozone-platform-hint=auto --app="$URL" --start-maximized
+    else
+      exec "$BROWSER" "$URL"
+    fi
+    ;;
+  *)
+    echo "Usage: workbench-ai {open|autostart|serve|start|stop|restart|status|logs|calibrate}"
+    exit 1
+    ;;
+esac
