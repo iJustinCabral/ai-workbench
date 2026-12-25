@@ -58,6 +58,7 @@ CONFIG_DIR = Path.home() / ".config" / "workbench-ai"
 CONFIG_PATH = CONFIG_DIR / "config.json"
 
 PEDAL_KEYWORDS = ("footswitch", "pcsensor", "kinesis", "savanta", "pedal")
+VALID_THEMES = ("p31-green", "amber-crt", "dec-modern", "slate-modern")
 
 DEFAULT_CONFIG = {
     "host": "0.0.0.0",
@@ -79,6 +80,12 @@ DEFAULT_CONFIG = {
     "tts_enabled": True,
     "sound_cues": True,
     "min_voice_seconds": 0.25,
+    "theme": "p31-green",
+    "crt_fx": True,
+    "dotplan_enabled": True,
+    "dotplan_bin": "",
+    "dotplan_plan_path": "",
+    "dotplan_auto_log_steps": True,
     "agent_backend": "agy",
     "agent_bin": "",
     "agent_model": "",
@@ -167,6 +174,35 @@ def resolve_agent_bin(cfg: dict) -> str:
         if c and os.path.exists(c):
             return c
     return backend
+
+
+def resolve_dotplan_bin(cfg: dict) -> str | None:
+    if not cfg.get("dotplan_enabled", True):
+        return None
+    for cand in (
+        cfg.get("dotplan_bin"),
+        shutil.which("dotplan"),
+        str(Path.home() / ".local" / "bin" / "dotplan"),
+        str(Path.home() / ".cargo" / "bin" / "dotplan"),
+    ):
+        if cand and os.path.exists(cand):
+            return cand
+    return None
+
+
+def resolve_dotplan_file(cfg: dict) -> Path | None:
+    if cfg.get("dotplan_plan_path"):
+        return Path(cfg["dotplan_plan_path"]).expanduser()
+    toml = Path.home() / ".config" / "dotplan" / "config.toml"
+    if toml.exists():
+        try:
+            m = re.search(r'^\s*plan_path\s*=\s*"([^"]+)"', toml.read_text(), flags=re.MULTILINE)
+            if m:
+                return Path(m.group(1)).expanduser()
+        except Exception:
+            pass
+    default_p = Path.home() / "plan.txt"
+    return default_p if default_p.exists() else None
 
 
 def load_config() -> dict:
@@ -588,6 +624,118 @@ class WorkbenchEngine:
 
         self._ui_card_mtime: float = UI_CARD_HTML.stat().st_mtime if UI_CARD_HTML.exists() else 0.0
         self._proj_mtime: float = PROJECT_JSON.stat().st_mtime if PROJECT_JSON.exists() else 0.0
+        self._dotplan_mtime: float = 0.0
+        self.dotplan_state: dict = self._read_dotplan_state()
+
+    def _dotplan_cmd(self, *args: str) -> list[str] | None:
+        dp = resolve_dotplan_bin(self.cfg)
+        if not dp:
+            return None
+        cmd = [dp]
+        if self.cfg.get("dotplan_plan_path"):
+            cmd += ["--plan-path", str(Path(self.cfg["dotplan_plan_path"]).expanduser())]
+        cmd.extend(args)
+        return cmd
+
+    def _read_dotplan_state(self) -> dict:
+        cmd = self._dotplan_cmd("show", "--json")
+        if not cmd:
+            return {"available": False, "error": "dotplan CLI not installed"}
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            if proc.returncode != 0:
+                return {
+                    "available": True,
+                    "initialized": False,
+                    "error": (proc.stderr or proc.stdout).strip()[:200],
+                }
+            data = json.loads(proc.stdout)
+            pfile = resolve_dotplan_file(self.cfg)
+            if pfile and pfile.exists():
+                self._dotplan_mtime = pfile.stat().st_mtime
+            open_todos = []
+            for sec in data.get("sections", []):
+                for ent in sec.get("entries", []):
+                    if ent.get("kind") == "todo":
+                        open_todos.append({"date": sec.get("date", ""), "text": ent.get("text", "")})
+            return {
+                "available": True,
+                "initialized": True,
+                "plan_path": str(pfile) if pfile else "",
+                "login": data.get("login", ""),
+                "name": data.get("name", ""),
+                "project": data.get("project", ""),
+                "projects": data.get("projects", []),
+                "updated": data.get("updated", ""),
+                "open_count": len(open_todos),
+                "sections": data.get("sections", [])[:6],
+            }
+        except Exception as exc:
+            return {"available": True, "initialized": False, "error": str(exc)}
+
+    def refresh_dotplan(self, broadcast: bool = True) -> dict:
+        dp = self._read_dotplan_state()
+        with self.lock:
+            self.dotplan_state = dp
+        if broadcast:
+            self.broadcast()
+        return dp
+
+    def dotplan_add(self, kind: str, text: str) -> tuple[bool, str]:
+        kind = kind.lower().strip()
+        if kind not in ("done", "todo", "fix", "note"):
+            return False, f"Invalid dotplan kind: {kind}"
+        text = text.strip()
+        if not text:
+            return False, "Entry text cannot be empty"
+        cmd = self._dotplan_cmd(kind, text)
+        if not cmd:
+            return False, "dotplan CLI not installed"
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if proc.returncode != 0:
+            return False, (proc.stderr or proc.stdout).strip()
+        self.refresh_dotplan(broadcast=False)
+        sym = {"done": "*", "todo": "-", "fix": "+", "note": "note"}[kind]
+        self.set_status("ready", f"dotplan [{sym}] {text[:72]}")
+        return True, (proc.stdout or "").strip()
+
+    def dotplan_switch_project(self, name: str) -> tuple[bool, str]:
+        name = name.strip()
+        if not name:
+            return False, "Project name required"
+        cmd = self._dotplan_cmd("project", name)
+        if not cmd:
+            return False, "dotplan CLI not installed"
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if proc.returncode != 0:
+            return False, (proc.stderr or proc.stdout).strip()
+        self.refresh_dotplan(broadcast=False)
+        self.set_status("ready", f"dotplan project -> # {name}")
+        return True, (proc.stdout or "").strip()
+
+    def dotplan_undo(self) -> tuple[bool, str]:
+        cmd = self._dotplan_cmd("undo")
+        if not cmd:
+            return False, "dotplan CLI not installed"
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if proc.returncode != 0:
+            return False, (proc.stderr or proc.stdout).strip()
+        self.refresh_dotplan(broadcast=False)
+        self.set_status("ready", "dotplan: undid last write")
+        return True, (proc.stdout or "").strip()
+
+    def dotplan_push(self) -> tuple[bool, str]:
+        cmd = self._dotplan_cmd("push")
+        if not cmd:
+            return False, "dotplan CLI not installed"
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        msg = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode != 0:
+            self.set_status("ready", f"dotplan push: {msg[:90]}")
+            return False, msg
+        self.refresh_dotplan(broadcast=False)
+        self.set_status("ready", "dotplan pushed to git remote!")
+        return True, msg
 
     def subscribe(self) -> queue.Queue:
         q: queue.Queue = queue.Queue(maxsize=64)
@@ -686,6 +834,10 @@ class WorkbenchEngine:
                 "speaking": self.speaking,
                 "tts_seq": self.tts_seq,
                 "whisper_ready": self.whisper_ready.is_set() and self.whisper_model is not None,
+                "theme": self.cfg.get("theme", "p31-green"),
+                "crt_fx": bool(self.cfg.get("crt_fx", True)),
+                "dotplan": self.dotplan_state,
+                "dotplan_auto_log_steps": bool(self.cfg.get("dotplan_auto_log_steps", True)),
                 "lan_url": lan_base,
                 "phone_url": f"{lan_base}/phone",
             }
@@ -847,6 +999,15 @@ class WorkbenchEngine:
                             for field in ("title", "summary", "steps", "specs"):
                                 if field in disk:
                                     self.project[field] = disk[field]
+                        changed = True
+                pfile = resolve_dotplan_file(self.cfg)
+                if pfile and pfile.exists():
+                    mt = pfile.stat().st_mtime
+                    if mt != self._dotplan_mtime:
+                        self._dotplan_mtime = mt
+                        dp = self._read_dotplan_state()
+                        with self.lock:
+                            self.dotplan_state = dp
                         changed = True
             except Exception:
                 pass
@@ -1211,6 +1372,7 @@ class WorkbenchEngine:
                 self.speak_async("All project steps are complete.")
                 return
             steps[next_idx]["done"] = True
+            completed_text = steps[next_idx].get("text", "").strip()
             save_project(self.project)
             self._proj_mtime = PROJECT_JSON.stat().st_mtime
             following = next((i for i, s in enumerate(steps) if not s.get("done")), None)
@@ -1221,6 +1383,8 @@ class WorkbenchEngine:
             else:
                 detail = f"Step {next_idx + 1} done — project checklist complete!"
                 spoken_next = "Nice work! All checklist steps are complete."
+        if completed_text and self.cfg.get("dotplan_auto_log_steps", True) and resolve_dotplan_bin(self.cfg):
+            threading.Thread(target=self.dotplan_add, args=("done", completed_text), daemon=True).start()
         play_tone_async([(587, 0.05), (880, 0.08)], self.cfg.get("sound_cues", True))
         self.set_status("ready", detail)
         if spoken_next:
@@ -1485,6 +1649,10 @@ def make_handler(engine: WorkbenchEngine):
                 self._send_json({"projects": engine.list_projects_summary()})
                 return
 
+            if path == "/api/dotplan":
+                self._send_json(engine.refresh_dotplan(broadcast=False))
+                return
+
             if path == "/api/qr.svg":
                 phone_url = f"http://{get_lan_ip()}:{engine.cfg['port']}/phone"
                 svg = generate_qr_svg(phone_url)
@@ -1711,6 +1879,54 @@ def make_handler(engine: WorkbenchEngine):
                 if txt:
                     engine.speak_async(txt, force=True)
                 self._send_json({"ok": bool(txt)})
+                return
+
+            if path == "/api/theme":
+                th = str(body.get("theme", "")).strip()
+                if th not in VALID_THEMES:
+                    self._send_json({"ok": False, "error": f"Invalid theme: {th}"}, 400)
+                    return
+                with engine.lock:
+                    engine.cfg["theme"] = th
+                    save_config(engine.cfg)
+                engine.broadcast()
+                self._send_json({"ok": True, "theme": th})
+                return
+
+            if path == "/api/crt/toggle":
+                with engine.lock:
+                    engine.cfg["crt_fx"] = not bool(engine.cfg.get("crt_fx", True))
+                    save_config(engine.cfg)
+                engine.broadcast()
+                self._send_json({"ok": True, "crt_fx": engine.cfg["crt_fx"]})
+                return
+
+            if path == "/api/dotplan/add":
+                ok, msg = engine.dotplan_add(str(body.get("kind", "done")), str(body.get("text", "")))
+                self._send_json({"ok": ok, "message": msg}, 200 if ok else 400)
+                return
+
+            if path == "/api/dotplan/project":
+                ok, msg = engine.dotplan_switch_project(str(body.get("name", "")))
+                self._send_json({"ok": ok, "message": msg}, 200 if ok else 400)
+                return
+
+            if path == "/api/dotplan/undo":
+                ok, msg = engine.dotplan_undo()
+                self._send_json({"ok": ok, "message": msg}, 200 if ok else 400)
+                return
+
+            if path == "/api/dotplan/push":
+                ok, msg = engine.dotplan_push()
+                self._send_json({"ok": ok, "message": msg}, 200 if ok else 400)
+                return
+
+            if path == "/api/dotplan/toggle_autolog":
+                with engine.lock:
+                    engine.cfg["dotplan_auto_log_steps"] = not bool(engine.cfg.get("dotplan_auto_log_steps", True))
+                    save_config(engine.cfg)
+                engine.broadcast()
+                self._send_json({"ok": True, "dotplan_auto_log_steps": engine.cfg["dotplan_auto_log_steps"]})
                 return
 
             self.send_error(HTTPStatus.NOT_FOUND)

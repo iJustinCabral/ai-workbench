@@ -1,396 +1,575 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="p31-green">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Workbench AI Computer</title>
+<title>AI WORKBENCH // TTY0</title>
 <style>
-  :root {
+  /* === THEME TOKENS === */
+  :root,
+  html[data-theme="p31-green"] {
+    --bg: #030805;
+    --panel: #061009;
+    --panel-2: #0a1a0f;
+    --input-bg: #030b06;
+    --border: #174e28;
+    --border-hi: #298a47;
+    --text: #c2ffd1;
+    --text-hi: #47ff7d;
+    --muted: #4ca366;
+    --accent: #39ff74;
+    --accent-dim: rgba(57, 255, 116, 0.14);
+    --amber: #ffc845;
+    --amber-dim: rgba(255, 200, 69, 0.16);
+    --red: #ff5c5c;
+    --red-dim: rgba(255, 92, 92, 0.22);
+    --purple: #9dff6e;
+    --glow: rgba(57, 255, 116, 0.42);
+    --radius: 2px;
+    --font-ui: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
+    --font-body: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
+    --btn-primary-fg: #021207;
+    --scanline-alpha: 0.22;
+    --vignette: rgba(0, 0, 0, 0.55);
+  }
+
+  html[data-theme="amber-crt"] {
+    --bg: #0a0602;
+    --panel: #130b04;
+    --panel-2: #1c1106;
+    --input-bg: #0d0702;
+    --border: #593710;
+    --border-hi: #945d1c;
+    --text: #ffe4ad;
+    --text-hi: #ffb629;
+    --muted: #b07c33;
+    --accent: #ffb629;
+    --accent-dim: rgba(255, 182, 41, 0.15);
+    --amber: #ffe078;
+    --amber-dim: rgba(255, 224, 120, 0.16);
+    --red: #ff5947;
+    --red-dim: rgba(255, 89, 71, 0.24);
+    --purple: #ffd275;
+    --glow: rgba(255, 182, 41, 0.40);
+    --radius: 2px;
+    --font-ui: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
+    --font-body: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
+    --btn-primary-fg: #140900;
+    --scanline-alpha: 0.22;
+    --vignette: rgba(0, 0, 0, 0.58);
+  }
+
+  html[data-theme="dec-modern"] {
+    --bg: #0b0e12;
+    --panel: #11161d;
+    --panel-2: #171f28;
+    --input-bg: #0b1016;
+    --border: #2c3a48;
+    --border-hi: #4a6075;
+    --text: #e8e3d2;
+    --text-hi: #f5ba42;
+    --muted: #8696a7;
+    --accent: #3fe0a8;
+    --accent-dim: rgba(63, 224, 168, 0.14);
+    --amber: #f5ba42;
+    --amber-dim: rgba(245, 186, 66, 0.16);
+    --red: #ff6666;
+    --red-dim: rgba(255, 102, 102, 0.22);
+    --purple: #c4a7ff;
+    --glow: rgba(63, 224, 168, 0.28);
+    --radius: 3px;
+    --font-ui: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+    --font-body: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+    --btn-primary-fg: #061310;
+    --scanline-alpha: 0.14;
+    --vignette: rgba(0, 0, 0, 0.40);
+  }
+
+  html[data-theme="slate-modern"] {
     --bg: #0b0f14;
     --panel: #131a23;
     --panel-2: #192230;
+    --input-bg: #0c121a;
     --border: #263244;
+    --border-hi: #3b4f6b;
     --text: #eef3f9;
+    --text-hi: #38bdf8;
     --muted: #93a4bc;
-    --cyan: #38bdf8;
-    --emerald: #34d399;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.15);
     --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.18);
     --red: #f87171;
+    --red-dim: rgba(248, 113, 113, 0.24);
     --purple: #a78bfa;
+    --glow: rgba(56, 189, 248, 0.25);
+    --radius: 12px;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    --btn-primary-fg: #05131f;
+    --scanline-alpha: 0.0;
+    --vignette: rgba(0, 0, 0, 0.0);
   }
+
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; height: 100%; width: 100%;
     background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    font-family: var(--font-body);
     overflow: hidden;
   }
+
+  /* Subtle CRT Scanlines + Tube Vignette (pointer-events: none so zero click interference) */
+  body.crt-fx::before {
+    content: "";
+    position: fixed; inset: 0; z-index: 999; pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, var(--scanline-alpha)) 3px
+    );
+  }
+  body.crt-fx::after {
+    content: "";
+    position: fixed; inset: 0; z-index: 998; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 62%, var(--vignette) 100%);
+  }
+  body.crt-fx .glow-txt {
+    text-shadow: 0 0 8px var(--glow);
+  }
+
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: 0.6; } }
+  .cursor-block {
+    display: inline-block; width: 0.58em; height: 1em; vertical-align: -0.14em;
+    background: var(--accent); margin-left: 5px;
+    animation: blink 1.05s steps(1) infinite;
+  }
+
   .app {
     display: grid;
-    grid-template-rows: 64px 1fr 78px;
-    height: 100vh;
-    width: 100vw;
+    grid-template-rows: 62px 1fr 74px;
+    height: 100vh; width: 100vw;
   }
 
   /* Header */
   header {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 0 18px;
+    padding: 0 16px;
     background: var(--panel);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-hi);
     gap: 12px;
+    font-family: var(--font-ui);
   }
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
   .logo-dot {
-    width: 14px; height: 14px; border-radius: 50%;
-    background: var(--emerald); box-shadow: 0 0 12px var(--emerald); flex-shrink: 0;
+    width: 12px; height: 12px; border-radius: var(--radius);
+    background: var(--accent); box-shadow: 0 0 12px var(--glow); flex-shrink: 0;
   }
-  .logo-dot.listening { background: var(--red); box-shadow: 0 0 18px var(--red); animation: pulse 0.9s infinite; }
-  .logo-dot.thinking, .logo-dot.transcribing, .logo-dot.capturing { background: var(--amber); box-shadow: 0 0 16px var(--amber); animation: pulse 1.1s infinite; }
-  .logo-dot.calibrating { background: var(--purple); box-shadow: 0 0 16px var(--purple); animation: pulse 0.8s infinite; }
-  @keyframes pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.28); opacity: 0.6; } }
+  .logo-dot.listening { background: var(--red); box-shadow: 0 0 16px var(--red); animation: pulse 0.9s infinite; }
+  .logo-dot.thinking, .logo-dot.transcribing, .logo-dot.capturing { background: var(--amber); box-shadow: 0 0 14px var(--amber); animation: pulse 1.1s infinite; }
+  .logo-dot.calibrating { background: var(--purple); box-shadow: 0 0 14px var(--purple); animation: pulse 0.8s infinite; }
 
   .project-title-wrap { min-width: 0; }
   #projectTitle {
-    font-size: 20px; font-weight: 700; letter-spacing: -0.01em;
+    font-size: 18px; font-weight: 700; color: var(--text-hi);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+    letter-spacing: 0.02em;
   }
   #statusLine {
-    font-size: 13px; color: var(--muted);
+    font-size: 12px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .header-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
   .pill {
-    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-    padding: 6px 11px; border-radius: 999px;
-    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 5px 10px; border-radius: var(--radius);
+    background: var(--panel-2); border: 1px solid var(--border-hi); color: var(--accent);
   }
-  .pill.ready { color: var(--emerald); border-color: rgba(52,211,153,0.4); }
-  .pill.listening { color: #fff; background: rgba(248,113,113,0.28); border-color: var(--red); }
-  .pill.thinking, .pill.transcribing, .pill.capturing { color: var(--amber); border-color: rgba(251,191,36,0.5); }
+  .pill.listening { color: #fff; background: var(--red-dim); border-color: var(--red); }
+  .pill.thinking, .pill.transcribing, .pill.capturing { color: var(--amber); border-color: var(--amber); background: var(--amber-dim); }
   .pill.calibrating { color: var(--purple); border-color: var(--purple); }
-  button.btn {
+  .sys-clock {
+    font-size: 12px; font-weight: 700; color: var(--muted);
+    padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--input-bg); letter-spacing: 0.05em;
+  }
+
+  button.btn, select.btn {
     background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 7px 11px; font-size: 13px; font-weight: 600;
-    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 6px 10px; font-size: 12px; font-weight: 700;
+    font-family: var(--font-ui); letter-spacing: 0.03em;
+    cursor: pointer; transition: background 0.12s, border-color 0.12s;
     white-space: nowrap;
   }
-  button.btn:hover { background: #233043; border-color: #3b4f6b; }
-  button.btn.primary { background: #0ea5e9; border-color: #38bdf8; color: #05131f; }
-  button.btn.primary:hover { background: #38bdf8; }
-  button.btn.active-on { background: rgba(52,211,153,0.18); border-color: rgba(52,211,153,0.6); color: #a7f3d0; }
-  button.btn.live-on { background: rgba(248,113,113,0.22); border-color: var(--red); color: #fecaca; }
-  button.btn.danger { background: rgba(248,113,113,0.18); border-color: rgba(248,113,113,0.5); color: #fecaca; }
-  button.btn.speaking-btn { background: rgba(56,189,248,0.24); border-color: var(--cyan); color: #e0f2fe; animation: pulse 1.2s infinite; }
+  button.btn:hover, select.btn:hover { background: var(--accent-dim); border-color: var(--border-hi); color: var(--text-hi); }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--btn-primary-fg); }
+  button.btn.primary:hover { filter: brightness(1.1); }
+  button.btn.active-on { background: var(--accent-dim); border-color: var(--accent); color: var(--text-hi); }
+  button.btn.live-on { background: var(--red-dim); border-color: var(--red); color: #ffd4d4; }
+  button.btn.danger { background: var(--red-dim); border-color: var(--red); color: #ffd4d4; }
+  button.btn.speaking-btn { background: var(--amber-dim); border-color: var(--amber); color: var(--amber); animation: pulse 1.2s infinite; }
 
-  /* Main Split Grid */
+  /* 3-Column 1080p Terminal Grid */
   main {
     display: grid;
-    grid-template-columns: 1.22fr 1fr;
-    gap: 14px;
-    padding: 12px 16px;
-    min-height: 0;
-    overflow: hidden;
+    grid-template-columns: 1.28fr 0.96fr 0.92fr;
+    gap: 12px;
+    padding: 12px 14px;
+    min-height: 0; overflow: hidden;
   }
   .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: var(--radius);
     display: flex; flex-direction: column;
     min-height: 0; overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.015);
   }
   .card-header {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 15px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
-    background: rgba(255,255,255,0.02);
-    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted);
-    flex-shrink: 0; gap: 8px;
+    background: var(--panel-2);
+    font-family: var(--font-ui);
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-hi); flex-shrink: 0; gap: 8px;
   }
+  .card-header .sub { color: var(--muted); font-weight: 600; font-size: 11px; }
 
   /* Hero Banner */
   #heroBanner {
-    display: none; padding: 14px 18px; border-radius: 14px;
-    font-size: 18px; font-weight: 700;
-    align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0;
+    display: none; padding: 12px 16px; border-radius: var(--radius);
+    font-size: 16px; font-weight: 700; font-family: var(--font-ui);
+    align-items: center; justify-content: space-between; gap: 14px; flex-shrink: 0;
   }
-  #heroBanner.listening { display: flex; background: linear-gradient(90deg, rgba(239,68,68,0.28), rgba(239,68,68,0.12)); border: 2px solid var(--red); color: #fee2e2; }
-  #heroBanner.transcribing, #heroBanner.thinking { display: flex; background: linear-gradient(90deg, rgba(251,191,36,0.22), rgba(251,191,36,0.08)); border: 2px solid var(--amber); color: #fef3c7; }
-  #heroBanner.calibrating { display: flex; background: linear-gradient(90deg, rgba(167,139,250,0.25), rgba(56,189,248,0.12)); border: 2px solid var(--purple); color: #ede9fe; }
+  #heroBanner.listening { display: flex; background: var(--red-dim); border: 2px solid var(--red); color: #ffe2e2; }
+  #heroBanner.transcribing, #heroBanner.thinking { display: flex; background: var(--amber-dim); border: 2px solid var(--amber); color: var(--amber); }
+  #heroBanner.calibrating { display: flex; background: var(--accent-dim); border: 2px solid var(--accent); color: var(--text-hi); }
 
   /* Staged Input Dock */
-  .stage-card { flex-shrink: 0; border-color: #2f4158; background: #141e2b; }
-  .stage-body { padding: 11px 14px; display: flex; flex-direction: column; gap: 10px; }
-  .staged-photos { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stage-card { flex-shrink: 0; border-color: var(--border-hi); }
+  .stage-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .staged-photos { display: flex; gap: 8px; flex-wrap: wrap; }
   .staged-thumb {
-    position: relative; width: 120px; height: 68px; border-radius: 8px;
-    overflow: hidden; border: 2px solid var(--cyan); cursor: pointer;
+    position: relative; width: 112px; height: 64px; border-radius: var(--radius);
+    overflow: hidden; border: 2px solid var(--accent); cursor: pointer;
   }
   .staged-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .staged-thumb .tag {
-    position: absolute; bottom: 2px; left: 3px; font-size: 9px; font-weight: 800;
-    background: rgba(0,0,0,0.78); color: #e0f2fe; padding: 1px 5px; border-radius: 4px;
-    text-transform: uppercase; letter-spacing: 0.04em;
+    position: absolute; bottom: 2px; left: 2px; font-size: 9px; font-weight: 800;
+    background: rgba(0,0,0,0.85); color: var(--text-hi); padding: 1px 4px;
+    border-radius: 2px; text-transform: uppercase;
   }
   .staged-thumb .rm {
-    position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
-    border-radius: 50%; border: none; background: rgba(0,0,0,0.78); color: #fff;
-    font-size: 13px; line-height: 20px; cursor: pointer; padding: 0;
+    position: absolute; top: 2px; right: 2px; width: 18px; height: 18px;
+    border: 1px solid var(--border); background: rgba(0,0,0,0.85); color: var(--text);
+    font-size: 12px; line-height: 16px; cursor: pointer; padding: 0;
   }
-  .stage-input-row { display: flex; gap: 10px; align-items: stretch; }
+  .stage-input-row { display: flex; gap: 8px; align-items: stretch; }
   #stagedInput {
-    flex: 1; resize: none; min-height: 52px; max-height: 110px;
-    background: #0c121a; color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 14px; font-size: 17px; line-height: 1.35; font-family: inherit;
+    flex: 1; resize: none; min-height: 48px; max-height: 96px;
+    background: var(--input-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 8px 11px; font-size: 14px; line-height: 1.4; font-family: var(--font-body);
   }
-  #stagedInput:focus { outline: none; border-color: var(--cyan); }
-  .stage-actions { display: flex; flex-direction: column; gap: 6px; }
+  #stagedInput:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 8px var(--glow); }
+  .stage-actions { display: flex; flex-direction: column; gap: 5px; }
 
   /* Conversation Stream */
   .conv-card { flex: 1; }
-  #messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-  .msg { padding: 13px 16px; border-radius: 12px; line-height: 1.5; font-size: 16px; }
-  .msg.user { background: #172536; border: 1px solid #284261; align-self: flex-end; max-width: 92%; }
-  .msg.assistant { background: #121821; border: 1px solid var(--border); align-self: stretch; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 11px; }
+  .msg { padding: 11px 14px; border-radius: var(--radius); line-height: 1.5; font-size: 14px; }
+  .msg.user { background: var(--accent-dim); border: 1px solid var(--border-hi); align-self: flex-end; max-width: 94%; }
+  .msg.assistant { background: var(--input-bg); border: 1px solid var(--border); border-left: 3px solid var(--accent); align-self: stretch; }
   .msg-meta {
-    font-size: 12px; color: var(--muted); margin-bottom: 6px;
-    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    font-size: 11px; color: var(--muted); margin-bottom: 6px; font-family: var(--font-ui);
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
   }
+  .msg-meta b { color: var(--text-hi); }
   .speak-mini {
     background: transparent; border: 1px solid var(--border); color: var(--muted);
-    border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+    border-radius: var(--radius); padding: 1px 6px; font-size: 10px; font-family: var(--font-ui); cursor: pointer;
   }
-  .speak-mini:hover { color: var(--cyan); border-color: var(--cyan); }
+  .speak-mini:hover { color: var(--text-hi); border-color: var(--accent); }
   .msg-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  .msg-photos img { height: 92px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; }
-  .md h1, .md h2, .md h3 { margin: 10px 0 6px; color: #fff; }
-  .md h1 { font-size: 20px; } .md h2 { font-size: 18px; } .md h3 { font-size: 16px; color: var(--cyan); }
-  .md p { margin: 0 0 8px; } .md p:last-child { margin-bottom: 0; }
-  .md ul, .md ol { margin: 6px 0 8px 22px; padding: 0; } .md li { margin: 4px 0; }
+  .msg-photos img { height: 84px; border-radius: var(--radius); border: 1px solid var(--border-hi); cursor: pointer; }
+  .md h1, .md h2, .md h3 { margin: 8px 0 5px; color: var(--text-hi); }
+  .md h1 { font-size: 17px; } .md h2 { font-size: 15px; } .md h3 { font-size: 14px; }
+  .md p { margin: 0 0 7px; } .md p:last-child { margin-bottom: 0; }
+  .md ul, .md ol { margin: 5px 0 7px 20px; padding: 0; } .md li { margin: 3px 0; }
   .md code {
-    background: #0b1017; border: 1px solid #253244; padding: 1px 6px; border-radius: 5px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; color: #7dd3fc;
+    background: var(--panel-2); border: 1px solid var(--border); padding: 1px 5px; border-radius: 2px;
+    font-family: ui-monospace, monospace; font-size: 13px; color: var(--amber);
   }
   .md pre {
-    background: #0a0f15; border: 1px solid #253244; border-radius: 8px;
-    padding: 10px 12px; overflow-x: auto; margin: 8px 0;
+    background: #020503; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 8px 10px; overflow-x: auto; margin: 7px 0;
   }
-  .md pre code { border: none; padding: 0; background: none; color: #e2e8f0; font-size: 13px; }
-  .empty-hint { color: var(--muted); text-align: center; padding: 34px 20px; font-size: 16px; line-height: 1.6; }
+  .md pre code { border: none; padding: 0; background: none; color: var(--text); font-size: 12px; }
+  .empty-hint { color: var(--muted); text-align: center; padding: 30px 16px; font-size: 14px; line-height: 1.65; }
 
-  /* Right Column */
-  .steps-card { flex: 0 1 35%; }
-  #stepsList { overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; }
+  /* Center Column: Steps/Specs + Generative UI */
+  .steps-card { flex: 0 1 44%; }
+  #stepsList { overflow-y: auto; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; }
   .step-item {
-    display: flex; align-items: flex-start; gap: 11px;
-    padding: 9px 12px; border-radius: 10px;
-    background: var(--panel-2); border: 1px solid var(--border);
-    font-size: 15px; line-height: 1.35; cursor: pointer;
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius);
+    background: var(--input-bg); border: 1px solid var(--border);
+    font-size: 13.5px; line-height: 1.38; cursor: pointer;
   }
-  .step-item.active { background: rgba(56,189,248,0.14); border: 2px solid var(--cyan); font-weight: 600; color: #fff; }
-  .step-item.done { opacity: 0.55; text-decoration: line-through; }
+  .step-item.active {
+    background: var(--accent-dim); border: 1px solid var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: 700; color: var(--text-hi);
+  }
+  .step-item.done { opacity: 0.5; text-decoration: line-through; }
   .step-num {
-    width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-    display: grid; place-items: center; font-size: 12px; font-weight: 800;
-    background: #0f1620; border: 1px solid var(--border); color: var(--muted);
+    min-width: 24px; height: 22px; border-radius: var(--radius); flex-shrink: 0;
+    display: grid; place-items: center; font-size: 11px; font-weight: 800; font-family: var(--font-ui);
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
   }
-  .step-item.active .step-num { background: var(--cyan); color: #05131f; border-color: var(--cyan); }
-  .step-item.done .step-num { background: var(--emerald); color: #051f15; border-color: var(--emerald); }
+  .step-item.active .step-num { background: var(--accent); color: var(--btn-primary-fg); border-color: var(--accent); }
+  .step-item.done .step-num { background: transparent; color: var(--accent); border-color: var(--border); }
 
   .specs-bar {
-    display: flex; flex-wrap: wrap; gap: 7px; padding: 9px 14px;
-    border-top: 1px solid var(--border); background: #0f151d;
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 11px;
+    border-top: 1px solid var(--border); background: var(--input-bg);
   }
-  .spec-chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 9px; font-size: 12px; }
-  .spec-chip b { color: var(--cyan); margin-right: 5px; }
+  .spec-chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 8px; font-size: 11.5px; }
+  .spec-chip b { color: var(--amber); margin-right: 5px; }
 
-  .genui-card { flex: 1; min-height: 130px; }
-  #genUiFrame { width: 100%; height: 100%; border: none; background: #0e141c; flex: 1; }
-  #genUiEmpty { padding: 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .genui-card { flex: 1; min-height: 150px; }
+  #genUiFrame { width: 100%; height: 100%; border: none; background: var(--input-bg); flex: 1; }
+  #genUiEmpty { padding: 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
-  /* Overhead Camera Card + Live Viewfinder */
+  /* Right Column: DOTPLAN.SH + Optics Camera */
+  .dotplan-card { flex: 1; min-height: 220px; border-color: var(--border-hi); }
+  .dp-meta {
+    padding: 7px 12px; border-bottom: 1px dashed var(--border);
+    background: var(--input-bg); font-size: 11.5px; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  .dp-meta b { color: var(--text-hi); }
+  #dpFeed {
+    flex: 1; overflow-y: auto; padding: 10px 12px;
+    background: var(--input-bg); font-family: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12.5px; line-height: 1.5;
+  }
+  .dp-date {
+    color: var(--muted); font-weight: 700; margin: 8px 0 4px;
+    border-bottom: 1px dotted var(--border); padding-bottom: 2px; font-size: 11.5px;
+  }
+  .dp-date:first-child { margin-top: 0; }
+  .dp-entry {
+    display: flex; gap: 7px; padding: 3px 4px; border-radius: 2px;
+  }
+  .dp-entry.todo { color: var(--amber); cursor: pointer; }
+  .dp-entry.todo:hover { background: var(--amber-dim); }
+  .dp-entry.done { color: var(--text); }
+  .dp-entry.fix { color: var(--text-hi); }
+  .dp-entry.note { color: var(--muted); font-style: italic; }
+  .dp-sym { font-weight: 800; width: 12px; flex-shrink: 0; }
+  .dp-entry.done .dp-sym { color: var(--accent); }
+  .dp-entry.todo .dp-sym { color: var(--amber); }
+  .dp-entry.fix .dp-sym { color: var(--text-hi); }
+
+  .dp-form {
+    display: flex; gap: 5px; padding: 8px 10px;
+    border-top: 1px solid var(--border); background: var(--panel-2); flex-shrink: 0;
+  }
+  .dp-form select { width: 76px; padding: 5px 6px; font-size: 11px; }
+  .dp-form input {
+    flex: 1; min-width: 0; background: var(--input-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 5px 8px; font-size: 12px; font-family: var(--font-ui);
+  }
+  .dp-form input:focus { outline: none; border-color: var(--accent); }
+
+  /* Camera Optics Card */
   .cam-card { flex: 0 0 auto; }
-  .cam-body { padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+  .cam-body { padding: 9px 11px; display: flex; flex-direction: column; gap: 8px; }
   .cam-main-wrap {
-    position: relative; width: 224px; height: 126px; flex-shrink: 0;
-    border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: #090d12;
+    position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 220px;
+    border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border-hi); background: #020503;
   }
   .cam-main-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
   .live-badge {
-    position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 5px;
-    background: rgba(239,68,68,0.88); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+    position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 2px;
+    background: rgba(220, 38, 38, 0.9); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
   }
   .crop-hint-badge {
-    position: absolute; bottom: 5px; right: 5px; padding: 2px 6px; border-radius: 5px;
-    background: rgba(0,0,0,0.75); color: #cbd5e1; font-size: 10px; font-weight: 600;
+    position: absolute; bottom: 5px; right: 5px; padding: 2px 6px; border-radius: 2px;
+    background: rgba(0, 0, 0, 0.8); color: var(--text-hi); border: 1px solid var(--border);
+    font-size: 10px; font-weight: 700;
   }
-  .filmstrip { display: flex; gap: 8px; overflow-x: auto; flex: 1; padding-bottom: 2px; }
+  .filmstrip { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
   .strip-item { position: relative; flex-shrink: 0; cursor: pointer; }
   .strip-item img {
-    width: 108px; height: 62px; object-fit: cover; border-radius: 6px;
+    width: 92px; height: 52px; object-fit: cover; border-radius: var(--radius);
     border: 1px solid var(--border); display: block;
   }
-  .strip-item img:hover { border-color: var(--cyan); }
+  .strip-item img:hover { border-color: var(--accent); }
   .strip-tag {
-    position: absolute; bottom: 3px; left: 3px; font-size: 9px; font-weight: 800;
-    background: rgba(0,0,0,0.78); color: #cbd5e1; padding: 1px 4px; border-radius: 3px;
-    text-transform: uppercase;
+    position: absolute; bottom: 2px; left: 2px; font-size: 8px; font-weight: 800;
+    background: rgba(0,0,0,0.85); color: var(--text-hi); padding: 1px 4px; text-transform: uppercase;
   }
 
-  /* Bottom 3-Pedal Bar */
+  /* Bottom 3-Pedal Status Bar */
   footer {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
-    padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+    padding: 9px 14px; background: var(--panel); border-top: 1px solid var(--border-hi);
+    font-family: var(--font-ui);
   }
   .pedal-box {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 16px; border-radius: 12px;
-    background: var(--panel-2); border: 2px solid var(--border);
+    padding: 8px 14px; border-radius: var(--radius);
+    background: var(--panel-2); border: 1px solid var(--border);
     cursor: pointer; user-select: none;
-    transition: transform 0.08s, border-color 0.15s, background 0.15s;
+    transition: transform 0.08s, border-color 0.12s, background 0.12s;
   }
-  .pedal-box:active, .pedal-box.lit { transform: translateY(1px); border-color: var(--cyan); background: rgba(56,189,248,0.18); }
-  .pedal-box.center.lit-red { border-color: var(--red); background: rgba(248,113,113,0.24); }
-  .pedal-box.right.lit-send { border-color: var(--emerald); background: rgba(52,211,153,0.16); }
-  .pedal-label { font-size: 15px; font-weight: 700; }
-  .pedal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pedal-box:active, .pedal-box.lit { transform: translateY(1px); border-color: var(--accent); background: var(--accent-dim); }
+  .pedal-box.center.lit-red { border-color: var(--red); background: var(--red-dim); }
+  .pedal-box.right.lit-send { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 12px var(--glow); }
+  .pedal-label { font-size: 13.5px; font-weight: 700; color: var(--text-hi); letter-spacing: 0.03em; }
+  .pedal-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .pedal-key {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted);
-    background: #0d131b; border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px;
+    font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; color: var(--amber);
+    background: var(--input-bg); border: 1px solid var(--border); padding: 3px 7px; border-radius: var(--radius);
   }
 
   /* Projects Drawer */
-  #drawerBackdrop {
-    display: none; position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.65);
-  }
+  #drawerBackdrop { display: none; position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.72); }
   #drawerBackdrop.open { display: block; }
   #projectsDrawer {
     position: fixed; top: 0; left: 0; bottom: 0; width: 380px; max-width: 90vw; z-index: 85;
-    background: var(--panel); border-right: 1px solid var(--border);
-    transform: translateX(-105%); transition: transform 0.2s ease;
+    background: var(--panel); border-right: 1px solid var(--border-hi);
+    transform: translateX(-105%); transition: transform 0.18s ease;
     display: flex; flex-direction: column;
   }
   #projectsDrawer.open { transform: translateX(0); }
   .drawer-head {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 16px 18px; border-bottom: 1px solid var(--border);
+    padding: 14px 16px; border-bottom: 1px solid var(--border); font-family: var(--font-ui);
   }
-  .drawer-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .drawer-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
   .proj-row {
     display: flex; gap: 10px; align-items: center;
-    padding: 10px 12px; border-radius: 10px;
+    padding: 9px 11px; border-radius: var(--radius);
     background: var(--panel-2); border: 1px solid var(--border); cursor: pointer;
   }
-  .proj-row:hover { border-color: #3b4f6b; }
-  .proj-row.active { border: 2px solid var(--cyan); background: rgba(56,189,248,0.12); }
-  .proj-row img { width: 64px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); flex-shrink: 0; }
-  .proj-row .ph { width: 64px; height: 42px; border-radius: 6px; background: #0e141c; border: 1px solid var(--border); display: grid; place-items: center; font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .proj-row:hover { border-color: var(--border-hi); }
+  .proj-row.active { border: 1px solid var(--accent); background: var(--accent-dim); }
+  .proj-row img { width: 62px; height: 40px; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); flex-shrink: 0; }
+  .proj-row .ph { width: 62px; height: 40px; border-radius: var(--radius); background: var(--input-bg); border: 1px solid var(--border); display: grid; place-items: center; font-size: 10px; color: var(--muted); flex-shrink: 0; }
   .proj-info { flex: 1; min-width: 0; }
-  .proj-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .proj-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .proj-name { font-size: 13px; font-weight: 700; color: var(--text-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proj-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-  /* QR Phone Companion Modal */
-  #qrModal {
-    display: none; position: fixed; inset: 0; z-index: 95;
-    background: rgba(4,7,11,0.82); align-items: center; justify-content: center;
-  }
+  /* QR Modal */
+  #qrModal { display: none; position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,0.84); align-items: center; justify-content: center; }
   #qrModal.open { display: flex; }
   .modal-box {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 24px 28px; max-width: 420px; width: 92vw; text-align: center;
+    background: var(--panel); border: 1px solid var(--border-hi); border-radius: var(--radius);
+    padding: 22px 26px; max-width: 420px; width: 92vw; text-align: center;
   }
-  .qr-frame {
-    background: #fff; padding: 14px; border-radius: 12px; display: inline-block; margin: 14px 0;
-  }
+  .qr-frame { background: #fff; padding: 12px; border-radius: 4px; display: inline-block; margin: 14px 0; }
   .qr-frame img { width: 220px; height: 220px; display: block; }
   .mono-url {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px;
-    color: var(--cyan); background: #0b1017; padding: 8px 12px; border-radius: 8px;
+    font-family: ui-monospace, monospace; font-size: 13px; color: var(--text-hi);
+    background: var(--input-bg); padding: 8px 10px; border-radius: var(--radius);
     border: 1px solid var(--border); word-break: break-all;
   }
 
   /* Inspector Lightbox + Drag-to-Crop */
   #lightbox {
     display: none; position: fixed; inset: 0; z-index: 100;
-    background: rgba(4, 7, 11, 0.94);
+    background: rgba(2, 5, 3, 0.95);
     align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 20px;
   }
   #lightbox.open { display: flex; }
-  .lb-toolbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    width: min(92vw, 1280px);
-  }
-  .lb-stage {
-    position: relative; display: inline-block; user-select: none; cursor: crosshair;
-    max-width: 92vw; max-height: 78vh;
-  }
-  #lightboxImg {
-    max-width: 92vw; max-height: 78vh; display: block;
-    border-radius: 10px; border: 1px solid var(--border); pointer-events: none;
-  }
+  .lb-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(92vw, 1280px); }
+  .lb-stage { position: relative; display: inline-block; user-select: none; cursor: crosshair; max-width: 92vw; max-height: 78vh; }
+  #lightboxImg { max-width: 92vw; max-height: 78vh; display: block; border-radius: var(--radius); border: 1px solid var(--border-hi); pointer-events: none; }
   #cropRect {
     display: none; position: absolute;
-    border: 2px solid var(--cyan); background: rgba(56,189,248,0.18);
-    box-shadow: 0 0 0 9999px rgba(0,0,0,0.45);
-    pointer-events: none;
+    border: 2px solid var(--accent); background: var(--accent-dim);
+    box-shadow: 0 0 0 9999px rgba(0,0,0,0.48); pointer-events: none;
   }
   #cropSizeLabel {
     position: absolute; bottom: -24px; left: 0;
-    background: var(--cyan); color: #04131f; font-size: 11px; font-weight: 800;
-    padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+    background: var(--accent); color: var(--btn-primary-fg); font-size: 11px; font-weight: 800;
+    padding: 2px 6px; border-radius: 2px; white-space: nowrap;
   }
 
-  @media (max-width: 1100px) {
-    main { grid-template-columns: 1fr; overflow-y: auto; }
+  /* Custom Retro Scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: var(--input-bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
+
+  @media (max-width: 1280px) {
+    main { grid-template-columns: 1.2fr 1fr; overflow-y: auto; }
     .app { height: auto; min-height: 100vh; }
     body { overflow: auto; }
   }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
-<body>
+<body class="crt-fx">
 <div class="app">
   <header>
     <div class="brand">
-      <button class="btn" id="btnProjects" title="Switch or manage saved projects">☰ Projects</button>
+      <button class="btn" id="btnProjects" title="Switch or manage saved projects">[≡] PROJ</button>
       <div id="logoDot" class="logo-dot"></div>
       <div class="project-title-wrap">
-        <div id="projectTitle" title="Click to rename project">Electronics Workbench Session</div>
-        <div id="statusLine">Connecting to Pi 5 Workbench AI...</div>
+        <div id="projectTitle" class="glow-txt" title="Click to rename project">&gt; ELECTRONICS WORKBENCH</div>
+        <div id="statusLine">TTY0 // CONNECTING TO RPI5...</div>
       </div>
     </div>
     <div class="header-right">
-      <button class="btn speaking-btn" id="btnStopSpeak" style="display:none">■ Stop Voice</button>
-      <span id="statusPill" class="pill ready">READY</span>
-      <button class="btn active-on" id="btnTts" title="Toggle spoken Piper TTS voice replies">Voice: ON</button>
-      <button class="btn" id="btnSound" title="Toggle pedal audio chimes">Chimes: ON</button>
-      <button class="btn" id="btnPhoneQr" title="Connect phone macro camera">📱 Phone Cam</button>
-      <button class="btn" id="btnCalibrate" title="Map your 3 USB foot pedals">Calibrate</button>
+      <button class="btn speaking-btn" id="btnStopSpeak" style="display:none">[■] MUTE_NOW</button>
+      <span id="statusPill" class="pill glow-txt">READY</span>
+      <select class="btn" id="themeSelect" title="Select Terminal Theme">
+        <option value="p31-green">P31 GREEN CRT</option>
+        <option value="amber-crt">P3 AMBER CRT</option>
+        <option value="dec-modern">DEC 1981 TERM</option>
+        <option value="slate-modern">MODERN SLATE</option>
+      </select>
+      <button class="btn active-on" id="btnCrt" title="Toggle CRT scanlines & phosphor bloom">CRT: ON</button>
+      <button class="btn active-on" id="btnTts" title="Toggle Piper TTS spoken replies">TTS: ON</button>
+      <button class="btn" id="btnSound" title="Toggle pedal chimes">BEEP: ON</button>
+      <button class="btn" id="btnPhoneQr" title="Connect phone macro camera">PHONE</button>
+      <button class="btn" id="btnCalibrate" title="Calibrate 3 USB foot pedals">CAL</button>
+      <span class="sys-clock" id="sysClock">--:--:--</span>
     </div>
   </header>
 
   <main>
-    <!-- LEFT COLUMN: Staged Input + Live Conversation -->
+    <!-- COL 1: Staged Turn + Live Conversation Terminal -->
     <div class="col">
       <div id="heroBanner">
         <span id="heroText"></span>
-        <button class="btn danger" id="btnCancelCal" style="display:none">Cancel</button>
+        <button class="btn danger" id="btnCancelCal" style="display:none">ABORT</button>
       </div>
 
       <section class="card stage-card">
         <div class="card-header">
-          <span>Staged Turn (Left = Snap · Center = Hold Voice · Right = Send)</span>
-          <span id="pedalConn" style="font-weight:600">Pedals: checking...</span>
+          <span class="glow-txt">[01] INPUT_BUFFER // L=SNAP · C=MIC · R=TX</span>
+          <span id="pedalConn" class="sub">PEDALS: ...</span>
         </div>
         <div class="stage-body">
           <div id="stagedPhotos" class="staged-photos" style="display:none"></div>
           <div class="stage-input-row">
-            <textarea id="stagedInput" placeholder="Hold CENTER pedal to speak, tap LEFT to snap desk photo, scan Phone Cam for macro, or type here..."></textarea>
+            <textarea id="stagedInput" placeholder="> HOLD CENTER PEDAL TO SPEAK, TAP LEFT TO SNAP, OR TYPE COMMAND..."></textarea>
             <div class="stage-actions">
-              <button class="btn primary" id="btnSend">Send ↵</button>
-              <button class="btn" id="btnClearStage">Clear</button>
+              <button class="btn primary" id="btnSend">TX ↵</button>
+              <button class="btn" id="btnClearStage">CLR</button>
             </div>
           </div>
         </div>
@@ -398,31 +577,31 @@
 
       <section class="card conv-card">
         <div class="card-header">
-          <span>Workbench Conversation</span>
-          <span id="convMeta"></span>
+          <span class="glow-txt">[02] AGENT_STREAM // ANTIGRAVITY</span>
+          <span id="convMeta" class="sub"></span>
         </div>
         <div id="messages">
           <div class="empty-hint">
-            <b>Hands-free AI Workbench Ready.</b><br/>
-            Tap <b>Left Pedal</b> to snap the overhead camera, hold <b>Center Pedal</b> to talk through the 360° mic, and tap <b>Right Pedal</b> to send.
+            <b>SYS://AI-WORKBENCH-RPI5 ONLINE</b><span class="cursor-block"></span><br/>
+            TAP <b>[LEFT]</b> FOR 1080P OPTICS · HOLD <b>[CENTER]</b> FOR 360° VOICE · TAP <b>[RIGHT]</b> TO TRANSMIT
           </div>
         </div>
       </section>
     </div>
 
-    <!-- RIGHT COLUMN: Project Steps, Specs, Generative UI, Overhead Cam -->
+    <!-- COL 2: Active Project Steps & Specs + Generative UI Scope -->
     <div class="col">
       <section class="card steps-card">
         <div class="card-header">
-          <span>Project Steps &amp; Specs</span>
-          <div style="display:flex;align-items:center;gap:8px">
-            <span id="stepProgress">No steps yet</span>
-            <button class="btn" id="btnNextStep" style="padding:4px 10px;font-size:12px">Next Step</button>
+          <span class="glow-txt">[03] PROCEDURE // CHECKLIST</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span id="stepProgress" class="sub">0/0</span>
+            <button class="btn" id="btnNextStep" style="padding:3px 8px;font-size:11px">NEXT &gt;</button>
           </div>
         </div>
         <div id="stepsList">
-          <div style="padding:10px 4px;color:var(--muted);font-size:14px">
-            Ask Antigravity to plan a build, debug a board, or guide you step-by-step—your live checklist and specs will appear here and advance with the Right pedal.
+          <div style="padding:8px 4px;color:var(--muted);font-size:12.5px">
+            &gt; Awaiting build steps. Completed steps auto-log to <b>dotplan.sh</b> when AUTO is enabled.
           </div>
         </div>
         <div id="specsBar" class="specs-bar" style="display:none"></div>
@@ -430,32 +609,60 @@
 
       <section class="card genui-card">
         <div class="card-header">
-          <span>Generative UI Panel</span>
-          <span style="font-size:11px;font-weight:500">Pinouts · Wiring · Tables · Live Tools</span>
+          <span class="glow-txt">[04] GEN_UI_SCOPE // PINOUTS &amp; DIAGRAMS</span>
+          <span class="sub">HTML/SVG</span>
         </div>
         <div id="genUiEmpty">
-          On-demand diagrams, pinout tables, and calculators generated by Antigravity will render here automatically.
+          &gt; On-demand pinout tables, circuit schematics, and calculators rendered by AI appear here.
         </div>
         <iframe id="genUiFrame" sandbox="allow-scripts" style="display:none"></iframe>
+      </section>
+    </div>
+
+    <!-- COL 3: Live dotplan.sh Terminal + Overhead Optics -->
+    <div class="col">
+      <section class="card dotplan-card">
+        <div class="card-header">
+          <span class="glow-txt">[05] DOTPLAN.SH // ~/plan.txt</span>
+          <div style="display:flex;gap:5px;align-items:center">
+            <button class="btn active-on" id="btnDpAuto" style="padding:2px 7px;font-size:10px" title="Auto-log completed workbench steps to dotplan">AUTO: ON</button>
+            <button class="btn" id="btnDpUndo" style="padding:2px 7px;font-size:10px" title="Undo last dotplan write">UNDO</button>
+            <button class="btn" id="btnDpPush" style="padding:2px 7px;font-size:10px" title="Git commit & push plan.txt">PUSH</button>
+          </div>
+        </div>
+        <div class="dp-meta" id="dpMeta">
+          <span>loading dotplan.sh...</span>
+        </div>
+        <div id="dpFeed"></div>
+        <form class="dp-form" id="dpForm">
+          <select class="btn" id="dpKind">
+            <option value="done">* DONE</option>
+            <option value="todo">- TODO</option>
+            <option value="fix">+ FIX</option>
+            <option value="note">NOTE</option>
+          </select>
+          <input id="dpInput" type="text" placeholder="append to plan.txt..." autocomplete="off" />
+          <button class="btn primary" type="submit" style="padding:5px 9px">LOG</button>
+        </form>
       </section>
 
       <section class="card cam-card">
         <div class="card-header">
-          <span>Overhead &amp; Macro Captures (Click Any Photo to Zoom/Crop)</span>
-          <div style="display:flex;gap:6px">
-            <button class="btn" id="btnLiveToggle" style="padding:4px 10px;font-size:12px">Live View: OFF</button>
-            <button class="btn" id="btnSnapHeader" style="padding:4px 10px;font-size:12px">Snap 1080p</button>
+          <span class="glow-txt">[06] OPTICS // CAM0</span>
+          <div style="display:flex;gap:5px">
+            <button class="btn" id="btnLiveToggle" style="padding:2px 8px;font-size:10px">LIVE: OFF</button>
+            <button class="btn" id="btnSnapHeader" style="padding:2px 8px;font-size:10px">SNAP</button>
           </div>
         </div>
         <div class="cam-body">
           <div class="cam-main-wrap" id="camMainWrap" style="display:none">
             <img id="latestImg" alt="Latest capture" />
             <img id="liveImg" alt="Live viewfinder" style="display:none" />
-            <span class="live-badge" id="liveBadge" style="display:none">● LIVE</span>
-            <span class="crop-hint-badge" id="cropHintBadge">Click to Crop</span>
+            <span class="live-badge" id="liveBadge" style="display:none">● REC/LIVE</span>
+            <span class="crop-hint-badge" id="cropHintBadge">[CLICK: MACRO CROP]</span>
           </div>
-          <div id="camEmpty" style="color:var(--muted);font-size:13px;padding:12px 4px">
-            Tap Left pedal, toggle <b>Live View</b>, or click <b>Snap 1080p</b>.
+          <div id="camEmpty" style="color:var(--muted);font-size:12px;padding:10px 4px">
+            &gt; TAP [LEFT] PEDAL OR TOGGLE LIVE VIEW.
           </div>
           <div id="filmstrip" class="filmstrip"></div>
         </div>
@@ -466,22 +673,22 @@
   <footer>
     <div class="pedal-box left" id="pedalLeft">
       <div>
-        <div class="pedal-label">LEFT PEDAL · Snap Photo</div>
-        <div class="pedal-sub">1080p rotated overhead desk shot</div>
+        <div class="pedal-label">[L] SNAP_OPTICS</div>
+        <div class="pedal-sub">Capture 1080p overhead frame</div>
       </div>
       <span class="pedal-key" id="keyLeft">KEY_A</span>
     </div>
     <div class="pedal-box center" id="pedalCenter">
       <div>
-        <div class="pedal-label">CENTER PEDAL · Hold to Talk</div>
+        <div class="pedal-label">[C] HOLD_TO_TALK</div>
         <div class="pedal-sub" id="centerSub">360° mic → local whisper.cpp</div>
       </div>
       <span class="pedal-key" id="keyCenter">KEY_B</span>
     </div>
     <div class="pedal-box right" id="pedalRight">
       <div>
-        <div class="pedal-label" id="rightLabel">RIGHT PEDAL · Send / Accept</div>
-        <div class="pedal-sub" id="rightSub">Send staged turn, or advance active step</div>
+        <div class="pedal-label" id="rightLabel">[R] TRANSMIT / NEXT</div>
+        <div class="pedal-sub" id="rightSub">Send buffer or advance step</div>
       </div>
       <span class="pedal-key" id="keyRight">KEY_C</span>
     </div>
@@ -492,9 +699,9 @@
 <div id="drawerBackdrop"></div>
 <aside id="projectsDrawer">
   <div class="drawer-head">
-    <strong style="font-size:16px">Workbench Projects</strong>
-    <div style="display:flex;gap:8px">
-      <button class="btn primary" id="btnNewProject">+ New</button>
+    <strong class="glow-txt">&gt; WORKBENCH_PROJECTS</strong>
+    <div style="display:flex;gap:6px">
+      <button class="btn primary" id="btnNewProject">+ NEW</button>
       <button class="btn" id="btnCloseDrawer">✕</button>
     </div>
   </div>
@@ -504,16 +711,16 @@
 <!-- Phone Macro Camera QR Modal -->
 <div id="qrModal">
   <div class="modal-box">
-    <h2 style="margin:0 0 6px;font-size:20px">📱 Phone Macro Camera</h2>
-    <div style="color:var(--muted);font-size:14px">
-      Scan with your iPhone or Android camera on the same Wi-Fi to snap macro close-ups straight into this workbench session.
+    <h2 class="glow-txt" style="margin:0 0 6px;font-size:18px">&gt; PHONE_MACRO_UPLINK</h2>
+    <div style="color:var(--muted);font-size:13px">
+      Scan with your phone on the same Wi-Fi to beam macro close-ups straight into the active workbench buffer.
     </div>
     <div class="qr-frame">
       <img id="qrImg" src="/api/qr.svg" alt="Phone companion QR code" />
     </div>
     <div class="mono-url" id="phoneUrlText">http://localhost:8765/phone</div>
-    <div style="margin-top:16px;display:flex;justify-content:center;gap:10px">
-      <button class="btn primary" id="btnCloseQr">Done</button>
+    <div style="margin-top:16px">
+      <button class="btn primary" id="btnCloseQr">CLOSE</button>
     </div>
   </div>
 </div>
@@ -522,13 +729,13 @@
 <div id="lightbox">
   <div class="lb-toolbar">
     <div>
-      <strong id="lightboxCaption" style="font-family:monospace;font-size:14px"></strong>
-      <span style="color:var(--muted);font-size:13px;margin-left:10px">Drag a box over any part to create a 1:1 macro crop for Antigravity</span>
+      <strong id="lightboxCaption" class="glow-txt" style="font-size:13px"></strong>
+      <span style="color:var(--muted);font-size:12px;margin-left:10px">DRAG BOX TO STAGE 1:1 MACRO CROP</span>
     </div>
     <div style="display:flex;gap:8px">
-      <button class="btn" id="btnClearCrop" style="display:none">Clear Box</button>
-      <button class="btn primary" id="btnStageCrop" style="display:none">Stage Macro Crop</button>
-      <button class="btn" id="btnCloseLb">Close (Esc)</button>
+      <button class="btn" id="btnClearCrop" style="display:none">CLEAR BOX</button>
+      <button class="btn primary" id="btnStageCrop" style="display:none">STAGE MACRO CROP</button>
+      <button class="btn" id="btnCloseLb">CLOSE [ESC]</button>
     </div>
   </div>
   <div class="lb-stage" id="lbStage">
@@ -540,14 +747,20 @@
 <script>
 const $ = id => document.getElementById(id);
 let currentState = null;
-let lastUiCardHtml = null;
+let lastUiCardKey = '';
 let lastMsgKey = '';
 let inputDirty = false;
 let liveViewOn = false;
-
-// Lightbox / Crop state
 let lbPhotoName = '';
-let cropDrag = null; // {sx, sy, x, y, w, h} in normalized 0..1
+let cropDrag = null;
+
+// Live clock in header
+function updateClock() {
+  const d = new Date();
+  $('sysClock').textContent = d.toTimeString().slice(0, 8);
+}
+updateClock();
+setInterval(updateClock, 1000);
 
 async function post(url, body = {}) {
   const r = await fetch(url, {
@@ -608,14 +821,30 @@ function renderMarkdown(md) {
   return html;
 }
 
-// --- Inspector Lightbox + Drag-to-Crop ---
+// Theme palettes injected into Generative UI iframe so AI cards match active CRT theme!
+const GENUI_THEME_CSS = {
+  'p31-green': 'background:#030b06;color:#c2ffd1;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; --b:#174e28; --h:#0a1a0f; --hi:#47ff7d; --a:#ffc845;',
+  'amber-crt': 'background:#0d0702;color:#ffe4ad;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; --b:#593710; --h:#1c1106; --hi:#ffb629; --a:#ffe078;',
+  'dec-modern': 'background:#0b1016;color:#e8e3d2;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; --b:#2c3a48; --h:#171f28; --hi:#f5ba42; --a:#3fe0a8;',
+  'slate-modern': 'background:#0e141c;color:#eef3f9;font-family:system-ui,sans-serif; --b:#263244; --h:#182230; --hi:#38bdf8; --a:#7dd3fc;',
+};
+
+function applyTheme(theme, crtFx) {
+  const t = GENUI_THEME_CSS[theme] ? theme : 'p31-green';
+  document.documentElement.setAttribute('data-theme', t);
+  document.body.classList.toggle('crt-fx', !!crtFx && t !== 'slate-modern');
+  if ($('themeSelect').value !== t) $('themeSelect').value = t;
+  $('btnCrt').textContent = 'CRT: ' + (crtFx ? 'ON' : 'OFF');
+  $('btnCrt').classList.toggle('active-on', !!crtFx);
+}
+
+// --- Lightbox + Drag-to-Crop ---
 function clearCropBox() {
   cropDrag = null;
   $('cropRect').style.display = 'none';
   $('btnStageCrop').style.display = 'none';
   $('btnClearCrop').style.display = 'none';
 }
-
 function openLightbox(url, caption, name = '') {
   lbPhotoName = name || (url.split('/').pop() || '');
   clearCropBox();
@@ -623,35 +852,23 @@ function openLightbox(url, caption, name = '') {
   $('lightboxCaption').textContent = caption || lbPhotoName;
   $('lightbox').classList.add('open');
 }
-
-function closeLightbox() {
-  $('lightbox').classList.remove('open');
-  clearCropBox();
-}
-
+function closeLightbox() { $('lightbox').classList.remove('open'); clearCropBox(); }
 $('btnCloseLb').onclick = closeLightbox;
 $('btnClearCrop').onclick = clearCropBox;
 $('btnStageCrop').onclick = async () => {
   if (!cropDrag || !lbPhotoName) return;
-  $('btnStageCrop').textContent = 'Cropping...';
+  $('btnStageCrop').textContent = 'CROPPING...';
   try {
-    await post('/api/crop', {
-      name: lbPhotoName,
-      x: cropDrag.x,
-      y: cropDrag.y,
-      w: cropDrag.w,
-      h: cropDrag.h,
-    });
+    await post('/api/crop', { name: lbPhotoName, x: cropDrag.x, y: cropDrag.y, w: cropDrag.w, h: cropDrag.h });
     closeLightbox();
   } finally {
-    $('btnStageCrop').textContent = 'Stage Macro Crop';
+    $('btnStageCrop').textContent = 'STAGE MACRO CROP';
   }
 };
 
 let draggingCrop = false;
 $('lbStage').addEventListener('mousedown', (e) => {
-  const img = $('lightboxImg');
-  const r = img.getBoundingClientRect();
+  const r = $('lightboxImg').getBoundingClientRect();
   const sx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const sy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
   draggingCrop = true;
@@ -667,16 +884,13 @@ window.addEventListener('mousemove', (e) => {
   cropDrag.y = Math.min(cropDrag.sy, cy);
   cropDrag.w = Math.abs(cx - cropDrag.sx);
   cropDrag.h = Math.abs(cy - cropDrag.sy);
-
   const box = $('cropRect');
   box.style.display = 'block';
   box.style.left = (cropDrag.x * 100) + '%';
   box.style.top = (cropDrag.y * 100) + '%';
   box.style.width = (cropDrag.w * 100) + '%';
   box.style.height = (cropDrag.h * 100) + '%';
-  const pw = Math.round(cropDrag.w * (img.naturalWidth || 1920));
-  const ph = Math.round(cropDrag.h * (img.naturalHeight || 1080));
-  $('cropSizeLabel').textContent = `${pw} × ${ph} px`;
+  $('cropSizeLabel').textContent = `${Math.round(cropDrag.w * (img.naturalWidth || 1920))} × ${Math.round(cropDrag.h * (img.naturalHeight || 1080))} px`;
 });
 window.addEventListener('mouseup', () => {
   if (!draggingCrop) return;
@@ -684,24 +898,17 @@ window.addEventListener('mouseup', () => {
   if (cropDrag && cropDrag.w > 0.02 && cropDrag.h > 0.02) {
     $('btnStageCrop').style.display = 'inline-block';
     $('btnClearCrop').style.display = 'inline-block';
-  } else {
-    clearCropBox();
-  }
+  } else { clearCropBox(); }
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    closeLightbox();
-    closeDrawer();
-    $('qrModal').classList.remove('open');
-  }
+  if (e.key === 'Escape') { closeLightbox(); closeDrawer(); $('qrModal').classList.remove('open'); }
 });
 
-// --- Live Viewfinder Toggle ---
+// --- Live Viewfinder ---
 function setLiveView(on) {
   liveViewOn = on;
-  const btn = $('btnLiveToggle');
-  btn.textContent = on ? '● Live View: ON' : 'Live View: OFF';
-  btn.classList.toggle('live-on', on);
+  $('btnLiveToggle').textContent = on ? '● LIVE: ON' : 'LIVE: OFF';
+  $('btnLiveToggle').classList.toggle('live-on', on);
   if (on) {
     $('camEmpty').style.display = 'none';
     $('camMainWrap').style.display = 'block';
@@ -749,28 +956,87 @@ function renderCameraArea(st) {
   }).join('');
 }
 
+// --- dotplan.sh Renderer ---
+function renderDotplan(dp, autoLog) {
+  $('btnDpAuto').textContent = 'AUTO: ' + (autoLog ? 'ON' : 'OFF');
+  $('btnDpAuto').classList.toggle('active-on', !!autoLog);
+
+  if (!dp || !dp.available) {
+    $('dpMeta').innerHTML = '<span>dotplan CLI not installed</span>';
+    $('dpFeed').innerHTML = `<div style="color:var(--muted)">Install dotplan.sh:<br/><code>curl -fsSL https://dotplan.sh/install.sh | sh</code></div>`;
+    return;
+  }
+  if (!dp.initialized) {
+    $('dpMeta').innerHTML = '<span>dotplan not initialized</span>';
+    $('dpFeed').innerHTML = `<div style="color:var(--amber)">Run <code>dotplan init</code> on the Pi.<br/>${escapeHtml(dp.error || '')}</div>`;
+    return;
+  }
+
+  const login = dp.login ? `${dp.login}@dotplan` : 'dotplan';
+  const proj = dp.project || 'default';
+  $('dpMeta').innerHTML = `
+    <span><b>${escapeHtml(login)}</b> :: <b style="cursor:pointer" onclick="switchDotplanProject()" title="Click to switch dotplan project"># ${escapeHtml(proj)}</b></span>
+    <span>${dp.open_count || 0} OPEN · ${escapeHtml(dp.updated || '')}</span>
+  `;
+
+  const secs = dp.sections || [];
+  if (!secs.length) {
+    $('dpFeed').innerHTML = '<div style="color:var(--muted)">&gt; plan.txt is empty. Log your first entry below!</div>';
+    return;
+  }
+  const symMap = { done: '*', todo: '-', fix: '+', note: '·' };
+  $('dpFeed').innerHTML = secs.map(sec => {
+    const rows = (sec.entries || []).map(ent => {
+      const k = ent.kind || 'note';
+      const sym = symMap[k] || '·';
+      const clickAttr = k === 'todo'
+        ? `onclick="prefillDotplanFix(${JSON.stringify(ent.text || '')})" title="Click to resolve this open item as + FIX"`
+        : '';
+      return `<div class="dp-entry ${escapeHtml(k)}" ${clickAttr}>
+        <span class="dp-sym">${sym}</span>
+        <span>${escapeHtml(ent.text || '')}</span>
+      </div>`;
+    }).join('');
+    return `<div class="dp-date">=== ${escapeHtml(sec.date || '')} ===</div>${rows}`;
+  }).join('');
+}
+
+window.prefillDotplanFix = (txt) => {
+  $('dpKind').value = 'fix';
+  $('dpInput').value = txt;
+  $('dpInput').focus();
+};
+window.switchDotplanProject = () => {
+  const cur = (currentState && currentState.dotplan && currentState.dotplan.project) || '';
+  const next = prompt('Switch or create dotplan # Project:', cur);
+  if (next && next.trim()) post('/api/dotplan/project', { name: next.trim() });
+};
+
+$('dpForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const txt = $('dpInput').value.trim();
+  if (!txt) return;
+  const kind = $('dpKind').value;
+  $('dpInput').value = '';
+  await post('/api/dotplan/add', { kind, text: txt });
+};
+$('btnDpAuto').onclick = () => post('/api/dotplan/toggle_autolog');
+$('btnDpUndo').onclick = () => post('/api/dotplan/undo');
+$('btnDpPush').onclick = () => post('/api/dotplan/push');
+
 // --- Projects Drawer ---
-function openDrawer() {
-  $('drawerBackdrop').classList.add('open');
-  $('projectsDrawer').classList.add('open');
-}
-function closeDrawer() {
-  $('drawerBackdrop').classList.remove('open');
-  $('projectsDrawer').classList.remove('open');
-}
+function openDrawer() { $('drawerBackdrop').classList.add('open'); $('projectsDrawer').classList.add('open'); }
+function closeDrawer() { $('drawerBackdrop').classList.remove('open'); $('projectsDrawer').classList.remove('open'); }
 $('btnProjects').onclick = openDrawer;
 $('btnCloseDrawer').onclick = closeDrawer;
 $('drawerBackdrop').onclick = closeDrawer;
 
 function renderProjectsDrawer(list) {
-  const box = $('projectsList');
-  box.innerHTML = (list || []).map(p => {
-    const thumb = p.thumb
-      ? `<img src="${p.thumb}" alt="" />`
-      : `<div class="ph">No Img</div>`;
+  $('projectsList').innerHTML = (list || []).map(p => {
+    const thumb = p.thumb ? `<img src="${p.thumb}" alt="" />` : `<div class="ph">NO IMG</div>`;
     const delBtn = p.active
-      ? `<span class="pill ready" style="font-size:10px;padding:3px 7px">ACTIVE</span>`
-      : `<button class="btn danger" style="padding:4px 8px;font-size:11px" onclick="event.stopPropagation(); deleteProj('${escapeHtml(p.id)}','${escapeHtml(p.title)}')">Del</button>`;
+      ? `<span class="pill" style="font-size:10px;padding:2px 6px">ACTIVE</span>`
+      : `<button class="btn danger" style="padding:3px 7px;font-size:10px" onclick="event.stopPropagation(); deleteProj('${escapeHtml(p.id)}','${escapeHtml(p.title)}')">DEL</button>`;
     return `<div class="proj-row ${p.active ? 'active' : ''}" onclick="switchProj('${escapeHtml(p.id)}')">
       ${thumb}
       <div class="proj-info">
@@ -781,38 +1047,31 @@ function renderProjectsDrawer(list) {
     </div>`;
   }).join('');
 }
-window.switchProj = async (id) => {
-  lastMsgKey = '';
-  lastUiCardHtml = null;
-  await post('/api/projects/switch', { id });
-  closeDrawer();
-};
-window.deleteProj = async (id, title) => {
-  if (confirm(`Delete archived project "${title}"?`)) {
-    await post('/api/projects/delete', { id });
-  }
-};
+window.switchProj = async (id) => { lastMsgKey = ''; lastUiCardKey = ''; await post('/api/projects/switch', { id }); closeDrawer(); };
+window.deleteProj = async (id, title) => { if (confirm(`Delete archived project "${title}"?`)) await post('/api/projects/delete', { id }); };
 
 // --- Main Render ---
 function render(st) {
   currentState = st;
   const proj = st.project || {};
+  const theme = st.theme || 'p31-green';
+  applyTheme(theme, st.crt_fx);
 
-  $('projectTitle').textContent = proj.title || 'Electronics Workbench Session';
-  $('statusLine').textContent = st.status_detail || '';
+  $('projectTitle').textContent = (theme === 'slate-modern' ? '' : '> ') + (proj.title || 'Electronics Workbench Session');
+  $('statusLine').innerHTML = escapeHtml(st.status_detail || 'READY') + '<span class="cursor-block"></span>';
   const pill = $('statusPill');
   pill.textContent = (st.status || 'ready').toUpperCase();
-  pill.className = 'pill ' + (st.status || 'ready');
+  pill.className = 'pill glow-txt ' + (st.status || 'ready');
   $('logoDot').className = 'logo-dot ' + (st.status || 'ready');
 
-  $('btnSound').textContent = 'Chimes: ' + (st.sound_cues ? 'ON' : 'OFF');
-  $('btnTts').textContent = 'Voice: ' + (st.tts_enabled ? 'ON' : 'OFF');
+  $('btnSound').textContent = 'BEEP: ' + (st.sound_cues ? 'ON' : 'OFF');
+  $('btnTts').textContent = 'TTS: ' + (st.tts_enabled ? 'ON' : 'OFF');
   $('btnTts').classList.toggle('active-on', !!st.tts_enabled);
   $('btnStopSpeak').style.display = st.speaking ? 'inline-block' : 'none';
   $('phoneUrlText').textContent = st.phone_url || (st.lan_url + '/phone');
 
-  $('pedalConn').textContent = st.pedal_connected ? 'Pedals: CONNECTED' : 'Pedals: not detected';
-  $('pedalConn').style.color = st.pedal_connected ? 'var(--emerald)' : 'var(--amber)';
+  $('pedalConn').textContent = st.pedal_connected ? 'PEDALS: ONLINE' : 'PEDALS: OFFLINE';
+  $('pedalConn').style.color = st.pedal_connected ? 'var(--accent)' : 'var(--amber)';
 
   // Hero banner
   const hero = $('heroBanner');
@@ -821,17 +1080,17 @@ function render(st) {
   cancelBtn.style.display = 'none';
   if (st.calibrating) {
     hero.className = 'calibrating';
-    $('heroText').textContent = `CALIBRATING (${st.calibration_step + 1}/3): ${st.status_detail}`;
+    $('heroText').textContent = `CALIBRATING [${st.calibration_step + 1}/3]: ${st.status_detail}`;
     cancelBtn.style.display = 'inline-block';
   } else if (st.status === 'listening') {
     hero.className = 'listening';
-    $('heroText').textContent = '● LISTENING ON 360° MIC — Release Center pedal to transcribe';
+    $('heroText').textContent = '● MIC_OPEN // RECORDING 360° AUDIO — RELEASE [CENTER] TO TRANSCRIBE';
   } else if (st.status === 'transcribing') {
     hero.className = 'transcribing';
-    $('heroText').textContent = '◌ TRANSCRIBING VOICE LOCALLY (whisper.cpp)...';
+    $('heroText').textContent = '◌ DECODING SPEECH LOCALLY (WHISPER.CPP)...';
   } else if (st.status === 'thinking') {
     hero.className = 'thinking';
-    $('heroText').textContent = '◌ ANTIGRAVITY IS INSPECTING & THINKING...';
+    $('heroText').textContent = '◌ AGENT PROCESSING WORKBENCH INPUT...';
   }
 
   // Staged photos
@@ -846,12 +1105,8 @@ function render(st) {
         <button class="rm" onclick="event.stopPropagation(); post('/api/stage/remove_photo', {name:'${escapeHtml(p.name)}'})">&times;</button>
       </div>`;
     }).join('');
-  } else {
-    sp.style.display = 'none';
-    sp.innerHTML = '';
-  }
+  } else { sp.style.display = 'none'; sp.innerHTML = ''; }
 
-  // Staged text
   const ta = $('stagedInput');
   if (document.activeElement !== ta || !inputDirty) {
     if (ta.value !== (st.staged_text || '')) ta.value = st.staged_text || '';
@@ -861,16 +1116,16 @@ function render(st) {
   // Messages
   const msgs = proj.messages || [];
   $('convMeta').textContent = proj.conversation_id
-    ? `${msgs.length} msgs · conv ${proj.conversation_id.slice(0, 8)}`
-    : `${msgs.length} msgs`;
+    ? `${msgs.length} MSGS · #${proj.conversation_id.slice(0, 8)}`
+    : `${msgs.length} MSGS`;
   const msgKey = (proj.id || '') + ':' + msgs.length + ':' + (msgs.length ? msgs[msgs.length - 1].id : '');
   const msgBox = $('messages');
   if (msgKey !== lastMsgKey) {
     lastMsgKey = msgKey;
     if (msgs.length === 0) {
       msgBox.innerHTML = `<div class="empty-hint">
-        <b>Hands-free AI Workbench Ready.</b><br/>
-        Tap <b>Left Pedal</b> to snap the overhead camera, hold <b>Center Pedal</b> to speak through the 360° mic, and tap <b>Right Pedal</b> to send.
+        <b>SYS://AI-WORKBENCH-RPI5 ONLINE</b><span class="cursor-block"></span><br/>
+        TAP <b>[LEFT]</b> FOR 1080P OPTICS · HOLD <b>[CENTER]</b> FOR 360° VOICE · TAP <b>[RIGHT]</b> TO TRANSMIT
       </div>`;
     } else {
       msgBox.innerHTML = msgs.map((m, idx) => {
@@ -879,11 +1134,11 @@ function render(st) {
           : '';
         const dur = m.duration ? ` · ${m.duration}s` : '';
         const speakBtn = m.role === 'assistant'
-          ? `<button class="speak-mini" onclick="speakMsg(${idx})">🔊 Read Aloud</button>`
+          ? `<button class="speak-mini" onclick="speakMsg(${idx})">[SPEAK]</button>`
           : '';
         return `<div class="msg ${m.role}">
           <div class="msg-meta">
-            <b>${m.role === 'user' ? 'YOU' : 'ANTIGRAVITY'}</b>
+            <b>${m.role === 'user' ? '> OPERATOR' : '> ANTIGRAVITY'}</b>
             <span style="display:flex;align-items:center;gap:8px">${speakBtn}<span>${escapeHtml(m.ts || '')}${dur}</span></span>
           </div>
           ${photosHtml}
@@ -894,20 +1149,20 @@ function render(st) {
     }
   }
 
-  // Steps checklist
+  // Steps
   const steps = proj.steps || [];
   const doneCount = steps.filter(s => s.done).length;
   const activeIdx = steps.findIndex(s => !s.done);
-  $('stepProgress').textContent = steps.length ? `${doneCount} / ${steps.length} done` : 'No steps yet';
+  $('stepProgress').textContent = steps.length ? `${doneCount}/${steps.length} DONE` : '0/0';
   const stepsEl = $('stepsList');
   if (steps.length === 0) {
-    stepsEl.innerHTML = `<div style="padding:10px 4px;color:var(--muted);font-size:14px">
-      Ask Antigravity to plan a build, debug a board, or guide you step-by-step—your live checklist and specs will appear here and advance with the Right pedal.
+    stepsEl.innerHTML = `<div style="padding:8px 4px;color:var(--muted);font-size:12.5px">
+      &gt; Ask Antigravity to plan a build or debug a board—steps appear here and advance with the [RIGHT] pedal.
     </div>`;
   } else {
     stepsEl.innerHTML = steps.map((s, i) => {
       const cls = s.done ? 'done' : (i === activeIdx ? 'active' : '');
-      const badge = s.done ? '✓' : (i + 1);
+      const badge = s.done ? '*' : String(i + 1).padStart(2, '0');
       return `<div class="step-item ${cls}" onclick="post('/api/step/toggle', {index:${i}})">
         <div class="step-num">${badge}</div>
         <div>${escapeHtml(s.text || '')}</div>
@@ -922,24 +1177,26 @@ function render(st) {
   if (specKeys.length > 0) {
     specsBar.style.display = 'flex';
     specsBar.innerHTML = specKeys.map(k => `<div class="spec-chip"><b>${escapeHtml(k)}:</b>${escapeHtml(specs[k])}</div>`).join('');
-  } else {
-    specsBar.style.display = 'none';
-  }
+  } else { specsBar.style.display = 'none'; }
 
-  // Generative UI card
+  // Theme-synced Generative UI iframe!
   const uiHtml = (st.ui_card_html || '').trim();
-  if (uiHtml !== lastUiCardHtml) {
-    lastUiCardHtml = uiHtml;
+  const uiKey = theme + '::' + uiHtml;
+  if (uiKey !== lastUiCardKey) {
+    lastUiCardKey = uiKey;
     if (uiHtml) {
       $('genUiEmpty').style.display = 'none';
       const f = $('genUiFrame');
       f.style.display = 'block';
+      const tCss = GENUI_THEME_CSS[theme] || GENUI_THEME_CSS['p31-green'];
       f.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-        body { margin:0; padding:14px; background:#0e141c; color:#eef3f9; font-family:system-ui,sans-serif; font-size:15px; line-height:1.45; }
+        body { margin:0; padding:12px; font-size:13.5px; line-height:1.45; ${tCss} }
+        h1,h2,h3,h4,strong { color: var(--hi) !important; }
         table { width:100%; border-collapse:collapse; margin:6px 0; }
-        th, td { border:1px solid #263244; padding:7px 10px; text-align:left; }
-        th { background:#182230; color:#38bdf8; }
-        code { background:#182230; padding:2px 6px; border-radius:4px; color:#7dd3fc; }
+        th, td { border:1px solid var(--b) !important; padding:6px 8px; text-align:left; background: transparent !important; color: inherit !important; }
+        th { background: var(--h) !important; color: var(--hi) !important; }
+        code { background: var(--h) !important; border: 1px solid var(--b); padding:1px 5px; border-radius:2px; color: var(--a) !important; }
+        div, section, article { border-color: var(--b) !important; }
         svg { max-width:100%; height:auto; }
       </style></head><body>${uiHtml}</body></html>`;
     } else {
@@ -948,31 +1205,30 @@ function render(st) {
     }
   }
 
+  renderDotplan(st.dotplan, st.dotplan_auto_log_steps);
   renderCameraArea(st);
   renderProjectsDrawer(st.projects_list || []);
 
-  // Pedal bar
+  // Pedals bar
   const pc = st.pedals_config || {};
   $('keyLeft').textContent = pc.left || 'KEY_A';
   $('keyCenter').textContent = pc.center || 'KEY_B';
   $('keyRight').textContent = pc.right || 'KEY_C';
-  $('centerSub').textContent = st.whisper_ready
-    ? '360° mic → whisper.cpp (ready)'
-    : 'Loading local whisper.cpp...';
+  $('centerSub').textContent = st.whisper_ready ? '360° mic → whisper.cpp READY' : 'Loading local whisper.cpp...';
 
   const hasStaged = Boolean((st.staged_text || '').trim() || (st.staged_photos && st.staged_photos.length));
   const pRight = $('pedalRight');
   if (hasStaged) {
-    $('rightLabel').textContent = 'RIGHT PEDAL · SEND TO AI';
-    $('rightSub').textContent = 'Submit staged photo & voice prompt';
+    $('rightLabel').textContent = '[R] TRANSMIT TO AI';
+    $('rightSub').textContent = 'Send staged optics & voice buffer';
     pRight.classList.add('lit-send');
   } else if (steps.length > 0 && activeIdx !== -1) {
-    $('rightLabel').textContent = `RIGHT PEDAL · NEXT STEP (${activeIdx + 1}/${steps.length})`;
-    $('rightSub').textContent = 'Mark done, advance & announce next step';
+    $('rightLabel').textContent = `[R] COMPLETE STEP ${activeIdx + 1}/${steps.length}`;
+    $('rightSub').textContent = st.dotplan_auto_log_steps ? 'Check off, log to dotplan & advance' : 'Check off & advance';
     pRight.classList.remove('lit-send');
   } else {
-    $('rightLabel').textContent = 'RIGHT PEDAL · Send / Next Step';
-    $('rightSub').textContent = 'Send staged turn, or advance active step';
+    $('rightLabel').textContent = '[R] TRANSMIT / NEXT';
+    $('rightSub').textContent = 'Send buffer or advance active step';
     pRight.classList.remove('lit-send');
   }
 
@@ -989,17 +1245,15 @@ window.speakMsg = (idx) => {
   if (m && m.text) post('/api/tts/speak', { text: m.text });
 };
 
-// Wire buttons
+// Wire controls
+$('themeSelect').onchange = () => post('/api/theme', { theme: $('themeSelect').value });
+$('btnCrt').onclick = () => post('/api/crt/toggle');
 $('btnSnapHeader').onclick = () => post('/api/snap');
 $('pedalLeft').onclick = () => post('/api/snap');
 $('pedalRight').onclick = () => {
-  if ($('stagedInput').value.trim()) {
-    post('/api/send', { text: $('stagedInput').value });
-  } else if (currentState && ((currentState.staged_photos && currentState.staged_photos.length) || (currentState.staged_text || '').trim())) {
-    post('/api/send');
-  } else {
-    post('/api/step/advance');
-  }
+  if ($('stagedInput').value.trim()) post('/api/send', { text: $('stagedInput').value });
+  else if (currentState && ((currentState.staged_photos && currentState.staged_photos.length) || (currentState.staged_text || '').trim())) post('/api/send');
+  else post('/api/step/advance');
 };
 $('pedalCenter').onmousedown = () => post('/api/voice/start');
 $('pedalCenter').onmouseup = () => post('/api/voice/stop');
@@ -1011,30 +1265,22 @@ $('btnCancelCal').onclick = () => post('/api/calibrate/cancel');
 $('btnSound').onclick = () => post('/api/sound/toggle');
 $('btnTts').onclick = () => post('/api/tts/toggle');
 $('btnStopSpeak').onclick = () => post('/api/tts/stop');
-$('btnPhoneQr').onclick = () => {
-  $('qrImg').src = '/api/qr.svg?t=' + Date.now();
-  $('qrModal').classList.add('open');
-};
+$('btnPhoneQr').onclick = () => { $('qrImg').src = '/api/qr.svg?t=' + Date.now(); $('qrModal').classList.add('open'); };
 $('btnCloseQr').onclick = () => $('qrModal').classList.remove('open');
 $('qrModal').onclick = (e) => { if (e.target === $('qrModal')) $('qrModal').classList.remove('open'); };
 $('btnNewProject').onclick = () => {
   const title = prompt('New project name (optional):', '');
-  if (title !== null) {
-    lastMsgKey = '';
-    lastUiCardHtml = null;
-    post('/api/project/new', { title });
-    closeDrawer();
-  }
+  if (title !== null) { lastMsgKey = ''; lastUiCardKey = ''; post('/api/project/new', { title }); closeDrawer(); }
 };
 $('projectTitle').onclick = () => {
-  const title = prompt('Rename current project:', $('projectTitle').textContent);
+  const cur = (currentState && currentState.project && currentState.project.title) || '';
+  const title = prompt('Rename current project:', cur);
   if (title && title.trim()) post('/api/project/title', { title: title.trim() });
 };
 $('stagedInput').addEventListener('input', () => { inputDirty = true; });
 $('stagedInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    inputDirty = false;
+    e.preventDefault(); inputDirty = false;
     post('/api/send', { text: $('stagedInput').value });
   }
 });
@@ -1042,15 +1288,9 @@ $('stagedInput').addEventListener('keydown', (e) => {
 function connectSSE() {
   const es = new EventSource('/api/events');
   es.onmessage = (ev) => {
-    try {
-      const msg = JSON.parse(ev.data);
-      if (msg.data) render(msg.data);
-    } catch (e) {}
+    try { const msg = JSON.parse(ev.data); if (msg.data) render(msg.data); } catch (e) {}
   };
-  es.onerror = () => {
-    es.close();
-    setTimeout(connectSSE, 1500);
-  };
+  es.onerror = () => { es.close(); setTimeout(connectSSE, 1500); };
 }
 connectSSE();
 </script>

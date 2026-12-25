@@ -10,10 +10,12 @@ Plug in an overhead webcam, a USB microphone, a 3-pedal USB foot switch, and a m
   - **Left Pedal (tap):** Captures a 1080p overhead workbench photo (with configurable rotation) and stages it for your next prompt.
   - **Center Pedal (hold-to-talk):** Records from your USB mic while held, transcribes locally with **`whisper.cpp`** (`base.en-q5_1`), and stages your spoken prompt.
   - **Right Pedal (tap):** Sends your staged photo(s) + voice prompt to your AI agent—or, when nothing is staged, **checks off the current project step and advances to the next step**.
-- **1080p Bench Display Dashboard** (`http://127.0.0.1:8765` + LAN sync for phones/tablets/TVs):
+- **1080p Retro Terminal Bench Dashboard** (`http://127.0.0.1:8765` + LAN sync for OBS / phones / tablets / TVs):
+  - **1970s/80s CRT Hacker Themes** (live switchable & saved in `config.json`): **P31 Green Phosphor CRT** (default), **P3 Amber Phosphor CRT**, **DEC 1981 Dual-Tone Terminal**, and **Modern Slate**, with toggleable subtle CRT scanlines & phosphor bloom (`CRT: ON/OFF`).
+  - **Live [`dotplan.sh`](https://dotplan.sh) Integration:** Displays your Carmack-style plain-text `plan.txt` live on the bench display & OBS stream (`*` done, `-` todo, `+` fix, notes), supports one-click resolve/log/undo/git-push, auto-logs completed workbench checklist steps, and hooks into `dotplan mcp` for voice commands.
   - Large bench-readable conversation feed with inline photo thumbnails.
   - **Live Project Checklist & Specs Log** maintained collaboratively by you and the AI agent (`state/project.json`).
-  - **Generative UI Panel** (`state/ui_card.html`) where the AI renders on-demand pinout tables, SVG wiring diagrams, calculators, and quick references.
+  - **Theme-Synced Generative UI Panel** (`state/ui_card.html`) where the AI renders on-demand pinout tables, SVG wiring diagrams, calculators, and quick references that automatically inherit the active CRT theme.
   - **Project Switcher Drawer** to archive, resume, and jump between multiple builds.
 - **Local Neural Voice Replies (`Piper TTS`):** Speaks concise summaries and announces the next checklist step out loud (~0.4s local synthesis on Pi 5) and **auto-interrupts** the instant you step on any pedal.
 - **Phone Macro Camera Companion (`/phone` + Scannable QR Code):** Scan the QR code on your bench display with your phone to shoot macro close-ups of tiny IC markings, resistor bands, or underside solder joints directly into the active session.
@@ -76,6 +78,9 @@ User configuration lives outside the repo at `~/.config/workbench-ai/config.json
 
 - `camera_rotation`: `0`, `90`, `180`, or `270` degrees.
 - `camera_device` / `mic_device`: `"auto"` (default) or explicit `/dev/v4l/by-id/...` / `plughw:CARD=...,DEV=0`.
+- `theme`: `"p31-green"` (default), `"amber-crt"`, `"dec-modern"`, or `"slate-modern"`.
+- `crt_fx`: `true` / `false` (toggle subtle scanlines & phosphor bloom).
+- `dotplan_enabled` / `dotplan_auto_log_steps` / `dotplan_plan_path`: Control [`dotplan.sh`](https://dotplan.sh) live panel and automatic logging of completed workbench steps.
 - `whisper_model`: `"base.en-q5_1"` (default, fast & accurate on Pi 5) or `"tiny.en-q5_1"` for even lower latency.
 - `tts_enabled` / `sound_cues`: Toggle Piper spoken replies and hardware pedal chimes.
 - `agent_backend`: `"agy"` (default) or `"claude"`.

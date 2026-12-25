@@ -49,6 +49,7 @@ workbench-av test <scratch_dir>/av_test
 - **Center pedal (hold-to-talk)**: Records from the USB mic while held, transcribes locally with `whisper.cpp`, and stages the spoken prompt.
 - **Right pedal (tap)**: Sends the staged photo/voice to the AI agent, or advances the active checklist step when idle.
 - **Phone Macro Cam (`/phone`)**: Uploads close-up phone photos straight into the staged turn.
+- **Live `dotplan.sh` Panel**: Watches `plan.txt` live on the bench display (and exposes `dotplan mcp` tools when configured so the user can voice-log `* done`, `- todo`, `+ fix`, notes, and `push`).
 
 When a prompt includes photo paths under `~/workbench_captures/`, inspect them immediately with `read_file` (`MediaResolution: "high"`).
-When updating the live dashboard during a workbench session, edit the active `state/project.json` (`title`, `summary`, `steps`, `specs`) and `state/ui_card.html` (dark-theme HTML/SVG diagrams, pinout tables, calculators).
+When updating the live dashboard during a workbench session, edit the active `state/project.json` (`title`, `summary`, `steps`, `specs`) and `state/ui_card.html` (clean dark/terminal-friendly HTML/SVG diagrams, pinout tables, calculators — avoid hardcoding bright light backgrounds so it adapts cleanly to P31 Green / Amber CRT themes).
