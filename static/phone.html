@@ -206,7 +206,18 @@ function render(st) {
 }
 function connect() {
   const es = new EventSource('/api/events');
-  es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.data) render(m.data); } catch (e) {} };
+  es.onmessage = (ev) => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'stream_delta' && m.data) {
+        $('lastReply').textContent = (m.data.text || '') + ' █';
+      } else if (m.type === 'stream_phase' && m.data) {
+        $('statusDetail').textContent = m.data.phase || 'THINKING...';
+      } else if (m.data) {
+        render(m.data);
+      }
+    } catch (e) {}
+  };
   es.onerror = () => { es.close(); setTimeout(connect, 1500); };
 }
 connect();

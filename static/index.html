@@ -285,6 +285,34 @@
   .msg { padding: 11px 14px; border-radius: var(--radius); line-height: 1.5; font-size: 14px; }
   .msg.user { background: var(--accent-dim); border: 1px solid var(--border-hi); align-self: flex-end; max-width: 94%; }
   .msg.assistant { background: var(--input-bg); border: 1px solid var(--border); border-left: 3px solid var(--accent); align-self: stretch; }
+  .msg.streaming { border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
+  .ascii-think {
+    margin: 2px 0 0;
+    padding: 10px 12px;
+    background: #020603;
+    border: 1px dashed var(--border-hi);
+    border-radius: var(--radius);
+    font-family: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-hi);
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .ascii-think .dim { color: var(--muted); }
+  .ascii-think .amb { color: var(--amber); }
+  .stream-foot {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .stream-foot b { color: var(--amber); }
   .msg-meta {
     font-size: 11px; color: var(--muted); margin-bottom: 6px; font-family: var(--font-ui);
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -754,6 +782,115 @@ let liveViewOn = false;
 let lbPhotoName = '';
 let cropDrag = null;
 
+// Live streaming & ASCII oscilloscope thinking state
+let liveStream = { active: false, id: '', text: '', phase: '', tools: [], startedAt: 0 };
+let asciiFrame = 0;
+let asciiTimer = null;
+const ASCII_SPIN = ['|', '/', '-', '\\'];
+const WAVE_CHARS = '._-~^*^~-_.,';
+
+function buildAsciiTelemetry() {
+  const spin = ASCII_SPIN[asciiFrame % ASCII_SPIN.length];
+  const elapsed = liveStream.startedAt ? ((Date.now() - liveStream.startedAt) / 1000).toFixed(1) : '0.0';
+  const phase = (liveStream.phase || 'THINKING').slice(0, 26).padEnd(26, ' ');
+
+  // Scrolling 42-col sine/oscilloscope trace
+  let wave = '';
+  for (let i = 0; i < 42; i++) {
+    wave += WAVE_CHARS[(i + asciiFrame) % WAVE_CHARS.length];
+  }
+
+  // Bouncing 16-col Knight-Rider logic bus bar
+  const width = 16;
+  const barLen = 5;
+  const cycle = (width - barLen) * 2;
+  const posRaw = asciiFrame % cycle;
+  const pos = posRaw <= (width - barLen) ? posRaw : cycle - posRaw;
+  const bus = '░'.repeat(pos) + '█'.repeat(barLen) + '░'.repeat(width - barLen - pos);
+
+  const toolsStr = (liveStream.tools && liveStream.tools.length)
+    ? liveStream.tools.slice(-3).map(t => '> ' + t).join(' · ')
+    : '> UPLINK LOCKED · AWAITING TOKENS';
+
+  return (
+    `<span class="dim">┌─[</span> [${spin}] SYS://NEURAL-LINK <span class="dim">]────────</span> <span class="amb">T+${elapsed.padStart(5, '0')}s</span> <span class="dim">─┐</span>\n` +
+    `<span class="dim">│</span>  OSC  ${wave}  <span class="dim">│</span>\n` +
+    `<span class="dim">│</span>  BUS  <span class="amb">[${bus}]</span> ${escapeHtml(phase)} <span class="dim">│</span>\n` +
+    `<span class="dim">│</span>  LOG  <span class="dim">${escapeHtml(toolsStr.slice(0, 44).padEnd(44, ' '))}</span> <span class="dim">│</span>\n` +
+    `<span class="dim">└───────────────────────────────────────────────────┘</span>`
+  );
+}
+
+function ensureAsciiLoop(run) {
+  if (run && !asciiTimer) {
+    asciiTimer = setInterval(() => {
+      asciiFrame++;
+      updateLiveStreamDom();
+    }, 110);
+  } else if (!run && asciiTimer) {
+    clearInterval(asciiTimer);
+    asciiTimer = null;
+  }
+}
+
+function updateLiveStreamDom() {
+  const msgBox = $('messages');
+  let bubble = $('liveStreamBubble');
+
+  if (!liveStream.active) {
+    ensureAsciiLoop(false);
+    if (bubble) bubble.remove();
+    return;
+  }
+
+  ensureAsciiLoop(true);
+  const nearBottom = (msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight) < 120;
+
+  if (!bubble) {
+    // Clear empty hint if first message
+    const hint = msgBox.querySelector('.empty-hint');
+    if (hint) hint.remove();
+    bubble = document.createElement('div');
+    bubble.id = 'liveStreamBubble';
+    bubble.className = 'msg assistant streaming';
+    bubble.innerHTML = `
+      <div class="msg-meta">
+        <b>&gt; ANTIGRAVITY [LIVE_TX]</b>
+        <span id="liveStreamMeta">RX...</span>
+      </div>
+      <div id="liveStreamAscii" class="ascii-think"></div>
+      <div id="liveStreamBody" class="md" style="display:none"></div>
+      <div id="liveStreamFoot" class="stream-foot" style="display:none"></div>
+    `;
+    msgBox.appendChild(bubble);
+  }
+
+  const spin = ASCII_SPIN[asciiFrame % ASCII_SPIN.length];
+  const elapsed = liveStream.startedAt ? ((Date.now() - liveStream.startedAt) / 1000).toFixed(1) : '0.0';
+  $('liveStreamMeta').textContent = `[${spin}] ${liveStream.phase || 'THINKING'} · T+${elapsed}s`;
+
+  if ($('heroBanner').className === 'thinking') {
+    $('heroText').textContent = `[${spin}] ${liveStream.phase || 'AGENT PROCESSING'} · T+${elapsed}s`;
+  }
+
+  if (!liveStream.text) {
+    $('liveStreamAscii').style.display = 'block';
+    $('liveStreamAscii').innerHTML = buildAsciiTelemetry();
+    $('liveStreamBody').style.display = 'none';
+    $('liveStreamFoot').style.display = 'none';
+  } else {
+    $('liveStreamAscii').style.display = 'none';
+    $('liveStreamBody').style.display = 'block';
+    $('liveStreamBody').innerHTML = renderMarkdown(liveStream.text) + '<span class="cursor-block"></span>';
+    const foot = $('liveStreamFoot');
+    foot.style.display = 'flex';
+    const toolLog = (liveStream.tools && liveStream.tools.length) ? `TOOLS: ${liveStream.tools.slice(-2).join(' → ')}` : 'BAUD: STREAM-JSON';
+    foot.innerHTML = `<span><b>[${spin}]</b> ${escapeHtml(liveStream.phase || 'RECEIVING STREAM')}</span><span>${escapeHtml(toolLog)} · T+${elapsed}s</span>`;
+  }
+
+  if (nearBottom) msgBox.scrollTop = msgBox.scrollHeight;
+}
+
 // Live clock in header
 function updateClock() {
   const d = new Date();
@@ -1090,7 +1227,8 @@ function render(st) {
     $('heroText').textContent = '◌ DECODING SPEECH LOCALLY (WHISPER.CPP)...';
   } else if (st.status === 'thinking') {
     hero.className = 'thinking';
-    $('heroText').textContent = '◌ AGENT PROCESSING WORKBENCH INPUT...';
+    const sp = ASCII_SPIN[asciiFrame % ASCII_SPIN.length];
+    $('heroText').textContent = `[${sp}] ${(st.stream && st.stream.phase) || 'AGENT PROCESSING WORKBENCH INPUT...'}`;
   }
 
   // Staged photos
@@ -1147,6 +1285,25 @@ function render(st) {
       }).join('');
       msgBox.scrollTop = msgBox.scrollHeight;
     }
+  }
+
+  // Sync live stream state (e.g. on initial load, reconnect, or turn completion)
+  const srvStream = st.stream || {};
+  if (srvStream.active) {
+    if (!liveStream.active || liveStream.id !== srvStream.id) {
+      liveStream.startedAt = Date.now() - Math.round((srvStream.elapsed || 0) * 1000);
+    }
+    liveStream.active = true;
+    liveStream.id = srvStream.id || '';
+    if ((srvStream.text || '').length >= (liveStream.text || '').length) {
+      liveStream.text = srvStream.text || '';
+    }
+    liveStream.phase = srvStream.phase || liveStream.phase || 'THINKING';
+    liveStream.tools = srvStream.tools || liveStream.tools || [];
+    updateLiveStreamDom();
+  } else if (liveStream.active) {
+    liveStream = { active: false, id: '', text: '', phase: '', tools: [], startedAt: 0 };
+    updateLiveStreamDom();
   }
 
   // Steps
@@ -1288,7 +1445,30 @@ $('stagedInput').addEventListener('keydown', (e) => {
 function connectSSE() {
   const es = new EventSource('/api/events');
   es.onmessage = (ev) => {
-    try { const msg = JSON.parse(ev.data); if (msg.data) render(msg.data); } catch (e) {}
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'stream_delta' && msg.data) {
+        if (!liveStream.active || liveStream.id !== msg.data.id) {
+          liveStream.startedAt = Date.now() - Math.round((msg.data.elapsed || 0) * 1000);
+        }
+        liveStream.active = true;
+        liveStream.id = msg.data.id || '';
+        liveStream.text = msg.data.text || (liveStream.text + (msg.data.delta || ''));
+        liveStream.phase = msg.data.phase || 'RECEIVING STREAM';
+        updateLiveStreamDom();
+      } else if (msg.type === 'stream_phase' && msg.data) {
+        if (!liveStream.active || liveStream.id !== msg.data.id) {
+          liveStream.startedAt = Date.now() - Math.round((msg.data.elapsed || 0) * 1000);
+        }
+        liveStream.active = true;
+        liveStream.id = msg.data.id || '';
+        liveStream.phase = msg.data.phase || liveStream.phase;
+        if (msg.data.tools) liveStream.tools = msg.data.tools;
+        updateLiveStreamDom();
+      } else if (msg.data) {
+        render(msg.data);
+      }
+    } catch (e) {}
   };
   es.onerror = () => { es.close(); setTimeout(connectSSE, 1500); };
 }

@@ -544,7 +544,7 @@ def build_agent_command(cfg: dict, prompt: str, conv_id: str) -> list[str]:
         cmd = [
             agent_bin,
             "-p", prompt,
-            "--output-format", "json",
+            "--output-format", "stream-json",
             "--mode", cfg.get("agent_mode", "auto"),
             "--dangerously-skip-permissions",
             "--add-dir", str(CAPTURES_DIR),
@@ -561,7 +561,8 @@ def build_agent_command(cfg: dict, prompt: str, conv_id: str) -> list[str]:
         cmd = [
             agent_bin,
             "-p", prompt,
-            "--output-format", "json",
+            "--output-format", "stream-json",
+            "--verbose",
             "--dangerously-skip-permissions",
             "--add-dir", str(CAPTURES_DIR),
         ]
@@ -571,7 +572,6 @@ def build_agent_command(cfg: dict, prompt: str, conv_id: str) -> list[str]:
             cmd += ["--model", cfg["agent_model"]]
         return cmd
 
-    # Generic fallback (e.g., gemini CLI or custom wrapper)
     return [agent_bin, "-p", prompt]
 
 
@@ -618,6 +618,14 @@ class WorkbenchEngine:
         self.snap_lock = threading.Lock()
         self.send_lock = threading.Lock()
         self.stop_event = threading.Event()
+
+        # Live streaming response state
+        self.stream_active: bool = False
+        self.stream_msg_id: str = ""
+        self.stream_text: str = ""
+        self.stream_phase: str = ""
+        self.stream_tools: list[str] = []
+        self.stream_started_at: float = 0.0
 
         self.sse_lock = threading.Lock()
         self.sse_queues: list[queue.Queue] = []
@@ -838,6 +846,14 @@ class WorkbenchEngine:
                 "crt_fx": bool(self.cfg.get("crt_fx", True)),
                 "dotplan": self.dotplan_state,
                 "dotplan_auto_log_steps": bool(self.cfg.get("dotplan_auto_log_steps", True)),
+                "stream": {
+                    "active": self.stream_active,
+                    "id": self.stream_msg_id,
+                    "text": self.stream_text,
+                    "phase": self.stream_phase,
+                    "tools": list(self.stream_tools),
+                    "elapsed": round(time.monotonic() - self.stream_started_at, 1) if self.stream_active else 0.0,
+                },
                 "lan_url": lan_base,
                 "phone_url": f"{lan_base}/phone",
             }
@@ -1429,44 +1445,131 @@ class WorkbenchEngine:
             prompt = build_agent_prompt(text, [p["path"] for p in photos], self.project, is_first)
 
         play_tone_async([(659, 0.05), (988, 0.07)], self.cfg.get("sound_cues", True))
-        self.set_status("thinking", "AI agent is inspecting & thinking...")
+        stream_id = uuid.uuid4().hex[:8]
+        with self.lock:
+            self.stream_active = True
+            self.stream_msg_id = stream_id
+            self.stream_text = ""
+            self.stream_phase = "LINKING TO AGENT"
+            self.stream_tools = []
+            self.stream_started_at = time.monotonic()
+        self.set_status("thinking", "Agent uplink open — awaiting stream...")
 
         def _call_agent() -> None:
             try:
                 cmd = build_agent_command(self.cfg, prompt, conv_id)
                 t0 = time.monotonic()
-                proc = subprocess.run(
+                proc = subprocess.Popen(
                     cmd,
                     cwd=str(BASE_DIR),
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
                     text=True,
-                    timeout=300,
+                    bufsize=1,
                 )
+
+                reply_chunks: list[str] = []
+                final_response: str = ""
+                new_conv_id = conv_id
+                raw_fallback: list[str] = []
+
+                def _emit_phase(phase_label: str, tool_name: str = "") -> None:
+                    with self.lock:
+                        self.stream_phase = phase_label
+                        if tool_name and (not self.stream_tools or self.stream_tools[-1] != tool_name):
+                            self.stream_tools.append(tool_name)
+                            self.stream_tools = self.stream_tools[-8:]
+                        tools_copy = list(self.stream_tools)
+                        elapsed = round(time.monotonic() - t0, 1)
+                    self.broadcast(
+                        "stream_phase",
+                        {"id": stream_id, "phase": phase_label, "tools": tools_copy, "elapsed": elapsed},
+                    )
+
+                def _emit_delta(delta: str) -> None:
+                    if not delta:
+                        return
+                    reply_chunks.append(delta)
+                    full = "".join(reply_chunks)
+                    with self.lock:
+                        self.stream_text = full
+                        self.stream_phase = "RECEIVING STREAM"
+                        elapsed = round(time.monotonic() - t0, 1)
+                    self.broadcast(
+                        "stream_delta",
+                        {"id": stream_id, "delta": delta, "text": full, "phase": "RECEIVING STREAM", "elapsed": elapsed},
+                    )
+
+                assert proc.stdout is not None
+                for raw_line in proc.stdout:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    if not (line.startswith("{") and line.endswith("}")):
+                        raw_fallback.append(raw_line)
+                        _emit_delta(raw_line)
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except Exception:
+                        raw_fallback.append(raw_line)
+                        continue
+
+                    ev_type = ev.get("event") or ev.get("type") or ""
+                    if ev.get("conversation_id"):
+                        new_conv_id = ev["conversation_id"]
+                    elif ev.get("session_id"):
+                        new_conv_id = ev["session_id"]
+
+                    if ev_type == "init":
+                        _emit_phase("CARRIER LOCK // THINKING")
+                    elif ev_type == "step_update":
+                        su = ev.get("step_update") or {}
+                        if su.get("conversation_id"):
+                            new_conv_id = su["conversation_id"]
+                        st_type = (su.get("step_type") or "").strip()
+                        st_state = (su.get("state") or "").upper()
+                        delta = su.get("text_delta") or ""
+                        if st_type == "agent_response":
+                            if delta:
+                                _emit_delta(delta)
+                            elif st_state == "ACTIVE":
+                                _emit_phase("SYNTHESIZING RESPONSE")
+                        elif st_type and st_type != "user_input":
+                            clean_tool = st_type.replace("_", " ").upper()
+                            if st_state == "ACTIVE":
+                                _emit_phase(f"EXEC: {clean_tool}", clean_tool)
+                            elif st_state == "DONE":
+                                _emit_phase(f"DONE: {clean_tool} // THINKING")
+                    elif ev_type == "result":
+                        res = ev.get("result") if isinstance(ev.get("result"), dict) else ev
+                        if isinstance(res, dict):
+                            if res.get("conversation_id"):
+                                new_conv_id = res["conversation_id"]
+                            elif res.get("session_id"):
+                                new_conv_id = res["session_id"]
+                            final_response = (res.get("response") or res.get("result") or "").strip()
+                        elif isinstance(ev.get("result"), str):
+                            final_response = ev["result"].strip()
+                    elif ev_type == "assistant":
+                        # Claude stream-json compatibility
+                        msg_obj = ev.get("message") or {}
+                        for blk in msg_obj.get("content") or []:
+                            if isinstance(blk, dict) and blk.get("type") == "text" and blk.get("text"):
+                                _emit_delta(blk["text"])
+                            elif isinstance(blk, dict) and blk.get("type") == "tool_use":
+                                tname = str(blk.get("name") or "TOOL").upper()
+                                _emit_phase(f"EXEC: {tname}", tname)
+
+                stderr_out = proc.stderr.read() if proc.stderr else ""
+                rc = proc.wait(timeout=300)
                 dt = time.monotonic() - t0
 
-                reply_text = ""
-                new_conv_id = conv_id
-                if proc.returncode == 0 and proc.stdout.strip():
-                    raw_lines = [ln.strip() for ln in proc.stdout.strip().splitlines() if ln.strip()]
-                    parsed = None
-                    for ln in reversed(raw_lines):
-                        if ln.startswith("{") and ln.endswith("}"):
-                            try:
-                                parsed = json.loads(ln)
-                                break
-                            except Exception:
-                                continue
-                    if parsed:
-                        new_conv_id = (
-                            parsed.get("conversation_id")
-                            or parsed.get("session_id")
-                            or conv_id
-                        )
-                        reply_text = (parsed.get("response") or parsed.get("result") or "").strip()
-                    else:
-                        reply_text = proc.stdout.strip()
+                streamed_text = "".join(reply_chunks).strip()
+                if rc == 0:
+                    reply_text = final_response or streamed_text or "".join(raw_fallback).strip()
                 else:
-                    err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
+                    err = (stderr_out or final_response or streamed_text or f"exit code {rc}").strip()
                     reply_text = f"**Error calling AI agent:**\n\n```\n{err[-800:]}\n```"
 
                 disk_updates = {}
@@ -1477,6 +1580,11 @@ class WorkbenchEngine:
                         pass
 
                 with self.lock:
+                    self.stream_active = False
+                    self.stream_msg_id = ""
+                    self.stream_text = ""
+                    self.stream_phase = ""
+                    self.stream_tools = []
                     for field in ("title", "summary", "steps", "specs"):
                         if field in disk_updates:
                             self.project[field] = disk_updates[field]
@@ -1484,7 +1592,7 @@ class WorkbenchEngine:
                         self.project["conversation_id"] = new_conv_id
                     self.project["messages"].append(
                         {
-                            "id": uuid.uuid4().hex[:8],
+                            "id": stream_id,
                             "role": "assistant",
                             "text": reply_text or "(Empty response)",
                             "duration": round(dt, 1),
@@ -1499,11 +1607,17 @@ class WorkbenchEngine:
                 if reply_text and not reply_text.startswith("**Error"):
                     self.speak_async(reply_text)
             except subprocess.TimeoutExpired:
+                with self.lock:
+                    self.stream_active = False
                 self.set_status("ready", "AI agent timed out after 5 minutes")
             except Exception as exc:
                 print(f"[workbench-ai] agent turn error: {exc}", file=sys.stderr, flush=True)
+                with self.lock:
+                    self.stream_active = False
                 self.set_status("ready", f"Agent error: {exc}")
             finally:
+                with self.lock:
+                    self.stream_active = False
                 self.send_lock.release()
 
         threading.Thread(target=_call_agent, daemon=True).start()
